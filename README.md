@@ -72,8 +72,19 @@ src/                  Frontend
 ├── components/       UI komponentləri
 └── pages/            Marşrut səhifələri
 
-server/               Backend
-├── prisma/schema.prisma   18 model
-├── prisma/seed.ts         Yalnız super admin
-└── src/routes/            auth, public, me, company, superAdmin
+server/src/           Backend — qatlı REST API
+├── server.ts         Bootstrap (listen, graceful shutdown)
+├── app.ts            Express tətbiqinin yığılması
+├── config/           Mühit dəyişənləri
+├── lib/              Prisma klienti, HttpError, asyncHandler
+├── middlewares/      auth, error, validate
+├── routes/           Yalnız yol + middleware təyinatı
+├── controllers/      req/res idarəsi, validasiya çağırışı
+├── services/         Biznes məntiqi + baza əməliyyatları
+├── validators/       Zod sxemləri
+├── dto/              Baza modeli → API cavabı çevirmələri
+└── docs/openapi.ts   Swagger sənədi
 ```
+
+Sorğu axını: `route → middleware → controller → service → prisma`,
+cavab isə `service → dto → controller`.

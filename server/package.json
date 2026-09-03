@@ -3,14 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "main": "dist/src/index.js",
+  "main": "dist/src/server.js",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/server.ts",
     "build": "prisma generate && (tsc -p tsconfig.json || true)",
-    "start": "node dist/src/index.js",
+    "start": "node dist/src/server.js",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate deploy",

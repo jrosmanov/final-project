@@ -139,9 +139,9 @@ Fərqli yerdədirsə, `CLIENT_DIST` dəyişəni ilə yolu göstərin.
 
 Backend işə düşdükdən sonra interaktiv sənədlər bu ünvanlardadır:
 
-| Ünvan | Təyinat |
-| --- | --- |
-| `/api/docs` | Swagger UI (brauzerdə açılır, sorğu göndərmək olar) |
+| Ünvan            | Təyinat                                               |
+| ---------------- | ----------------------------------------------------- |
+| `/api/docs`      | Swagger UI (brauzerdə açılır, sorğu göndərmək olar)   |
 | `/api/docs.json` | Xam OpenAPI 3.0 sənədi (Postman/Insomnia idxalı üçün) |
 
 Lokal: <http://localhost:4000/api/docs>
@@ -189,7 +189,29 @@ Bütün qorunan endpointlər `Authorization: Bearer <token>` başlığı tələb
 
 ---
 
-## 7. Təhlükəsizlik qeydləri
+## 7. Backend arxitekturası
+
+API qatlara bölünüb; hər qatın bir məsuliyyəti var:
+
+| Qat        | Qovluq             | Məsuliyyət                                    |
+| ---------- | ------------------ | --------------------------------------------- |
+| Route      | `src/routes/`      | Yalnız HTTP metodu + yol + middleware         |
+| Controller | `src/controllers/` | `req`/`res`, validasiya çağırışı, status kodu |
+| Service    | `src/services/`    | Biznes qaydaları, icazə yoxlaması, Prisma     |
+| Validator  | `src/validators/`  | Zod sxemləri (giriş məlumatı)                 |
+| DTO        | `src/dto/`         | Baza modelini API cavabına çevirmə            |
+| Middleware | `src/middlewares/` | auth, xəta, validasiya                        |
+
+Qaydalar:
+
+- Controller birbaşa `prisma` çağırmır — yalnız service-ə müraciət edir.
+- Service `req`/`res` görmür, ona görə test etmək və təkrar istifadə asandır.
+- Bütün xətalar `HttpError` kimi atılır və `error.middleware.ts` onları
+  vahid JSON formatına çevirir.
+- `app.ts` tətbiqi yığır, `server.ts` isə onu dinləməyə qoyur — beləliklə
+  tətbiqi port açmadan test etmək mümkündür.
+
+## 8. Təhlükəsizlik qeydləri
 
 - Şifrələr bcrypt ilə hash olunur; JWT 7 gün etibarlıdır.
 - Təşkilatçı icazələri (maksimum tədbir sayı, ödənişli bilet hüququ, stend

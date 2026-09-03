@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs'
 import type { NextFunction, Request, Response } from 'express'
 import jwt from 'jsonwebtoken'
-import { env } from './env'
-import { prisma } from './prisma'
-import { forbidden, unauthorized } from './utils'
+import { env } from '../config/env'
+import { prisma } from '../lib/prisma'
+import { forbidden, unauthorized } from '../lib/http-error'
 
 export type AccountType = 'user' | 'company' | 'supporter' | 'super-admin'
 

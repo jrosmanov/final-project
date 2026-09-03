@@ -84,10 +84,7 @@ export function LegacyUserDashboardRedirect() {
   if (loading) return <GateFallback />
   if (account?.type === 'user') {
     return (
-      <Navigate
-        to={joinBase(`/${account.username}/dashboard`, rest)}
-        replace
-      />
+      <Navigate to={joinBase(`/${account.username}/dashboard`, rest)} replace />
     )
   }
   return <Navigate to="/login" replace />
@@ -101,10 +98,7 @@ export function LegacyCompanyDashboardRedirect() {
   if (loading) return <GateFallback />
   if (account?.type === 'company') {
     return (
-      <Navigate
-        to={joinBase(`/${account.username}/dashboard`, rest)}
-        replace
-      />
+      <Navigate to={joinBase(`/${account.username}/dashboard`, rest)} replace />
     )
   }
   return <Navigate to="/company/login" replace />

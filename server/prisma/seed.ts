@@ -9,7 +9,7 @@
  */
 import bcrypt from 'bcryptjs'
 import { PrismaClient } from '@prisma/client'
-import { env } from '../src/env'
+import { env } from '../src/config/env'
 
 const prisma = new PrismaClient()
 
