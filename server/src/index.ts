@@ -6,11 +6,13 @@ import express, {
 } from 'express'
 import helmet from 'helmet'
 import morgan from 'morgan'
+import swaggerUi from 'swagger-ui-express'
 import path from 'node:path'
 import fs from 'node:fs'
 import { optionalAuth } from './auth'
 import { env, isProduction } from './env'
 import { prisma } from './prisma'
+import { openApiDocument } from './openapi'
 import { authRouter } from './routes/auth'
 import { companyRouter } from './routes/company'
 import { meRouter } from './routes/me'
@@ -47,6 +49,29 @@ app.get('/api/health', async (_req, res) => {
     res.status(503).json({ status: 'database-unavailable' })
   }
 })
+
+// API documentation: Swagger UI + the raw OpenAPI document.
+app.get('/api/docs.json', (_req, res) => {
+  res.json(openApiDocument)
+})
+app.use(
+  '/api/docs',
+  // Swagger UI loads its own inline styles/scripts, which helmet's default CSP blocks.
+  helmet.contentSecurityPolicy({
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: ["'self'"],
+    },
+  }),
+  swaggerUi.serve,
+  swaggerUi.setup(openApiDocument, {
+    customSiteTitle: 'TƏMAS API',
+    swaggerOptions: { persistAuthorization: true },
+  }),
+)
 
 app.use('/api/auth', authRouter)
 app.use('/api', optionalAuth, publicRouter)

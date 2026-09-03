@@ -135,7 +135,31 @@ Fərqli yerdədirsə, `CLIENT_DIST` dəyişəni ilə yolu göstərin.
 
 ---
 
-## 5. API xülasəsi
+## 5. Swagger / API sənədləri
+
+Backend işə düşdükdən sonra interaktiv sənədlər bu ünvanlardadır:
+
+| Ünvan | Təyinat |
+| --- | --- |
+| `/api/docs` | Swagger UI (brauzerdə açılır, sorğu göndərmək olar) |
+| `/api/docs.json` | Xam OpenAPI 3.0 sənədi (Postman/Insomnia idxalı üçün) |
+
+Lokal: <http://localhost:4000/api/docs>
+Render: `https://temas-api.onrender.com/api/docs`
+
+**Qorunan endpointləri Swagger-dən sınamaq:**
+
+1. `POST /api/auth/super-admin/login` (və ya digər login) endpointini açın →
+   **Try it out** → məlumatları yazıb **Execute**.
+2. Cavabdakı `token` dəyərini kopyalayın.
+3. Yuxarıdakı yaşıl **Authorize** düyməsinə basıb tokeni yapışdırın.
+4. Bundan sonra bütün sorğular avtomatik `Authorization: Bearer <token>`
+   başlığı ilə gedir.
+
+Sənəd `server/src/openapi.ts` faylında saxlanılır — yeni endpoint əlavə
+etdikdə oranı da yeniləyin.
+
+## 6. API xülasəsi
 
 | Metod      | Yol                                                                                | Təyinat                           |
 | ---------- | ---------------------------------------------------------------------------------- | --------------------------------- |
@@ -165,7 +189,7 @@ Bütün qorunan endpointlər `Authorization: Bearer <token>` başlığı tələb
 
 ---
 
-## 6. Təhlükəsizlik qeydləri
+## 7. Təhlükəsizlik qeydləri
 
 - Şifrələr bcrypt ilə hash olunur; JWT 7 gün etibarlıdır.
 - Təşkilatçı icazələri (maksimum tədbir sayı, ödənişli bilet hüququ, stend

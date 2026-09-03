@@ -20,6 +20,11 @@ cp .env.example .env && npm install && npm run dev
 Ətraflı quraşdırma, rollar və Render deploy təlimatı üçün
 [`DEPLOYMENT.md`](./DEPLOYMENT.md) faylına baxın.
 
+## API sənədləri
+
+Backend işlədikdə Swagger UI: <http://localhost:4000/api/docs>
+Xam OpenAPI sənədi: `/api/docs.json`
+
 ## Rollar
 
 | Rol                | Marşrut                                           |
