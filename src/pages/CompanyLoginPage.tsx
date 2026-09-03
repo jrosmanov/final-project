@@ -40,8 +40,8 @@ export function CompanyLoginPage() {
       }
 
       try {
-        await login(identifier, password)
-        void navigate('/company', { replace: true })
+        const username = await login(identifier, password)
+        void navigate(`/${username}/dashboard`, { replace: true })
         return initialLoginState
       } catch (caught) {
         return {
@@ -55,7 +55,7 @@ export function CompanyLoginPage() {
     initialLoginState,
   )
 
-  if (session) return <Navigate to="/company" replace />
+  if (session) return <Navigate to={`/${session.username}/dashboard`} replace />
 
   return (
     <main className="company-login-page bg-canvas relative min-h-[100dvh] overflow-hidden">

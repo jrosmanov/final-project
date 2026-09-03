@@ -16,6 +16,7 @@ import { OverviewPanel } from '@/components/portal/OverviewPanel'
 import { PortalSidebar } from '@/components/portal/PortalSidebar'
 import { StandsDirectoryPanel } from '@/components/portal/StandsDirectoryPanel'
 import { PortalProvider } from '@/context/PortalProvider'
+import { useBasePath } from '@/hooks/useBasePath'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { usePortal } from '@/hooks/usePortal'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
@@ -46,6 +47,7 @@ const viewTitles = {
 
 function PortalContent() {
   const { role, activeView, unreadNotificationCount } = usePortal()
+  const base = useBasePath()
   const reduceMotion = useReducedMotion()
   const { pathname } = useLocation()
 
@@ -65,7 +67,7 @@ function PortalContent() {
                 </h2>
               </div>
               <Link
-                to="/dashboard/notifications"
+                to={`${base}/notifications`}
                 className="border-line/45 bg-surface text-muted hover:border-accent hover:text-ink relative grid size-10 place-items-center rounded-xl border transition-colors md:hidden"
                 aria-label="Bildirişlər"
               >
@@ -84,7 +86,7 @@ function PortalContent() {
                 {role === 'participant' ? 'İştirakçı' : 'Qonaq'}
               </span>
               <Link
-                to="/dashboard/notifications"
+                to={`${base}/notifications`}
                 className="border-line/45 bg-surface text-muted hover:border-accent hover:text-ink relative hidden size-11 place-items-center rounded-xl border transition-colors md:grid"
                 aria-label="Bildirişlər"
               >
@@ -146,6 +148,8 @@ function PanelFallback() {
 }
 
 function DashboardRoutes() {
+  const base = useBasePath()
+
   return (
     <Routes>
       <Route index element={<OverviewPanel />} />
@@ -166,7 +170,7 @@ function DashboardRoutes() {
       />
       <Route
         path="attendees"
-        element={<Navigate to="/dashboard/my-stand" replace />}
+        element={<Navigate to={`${base}/my-stand`} replace />}
       />
       <Route
         path="meetings"
@@ -176,19 +180,16 @@ function DashboardRoutes() {
           </ParticipantOnly>
         }
       />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
   )
 }
 
 function ParticipantOnly({ children }: { children: ReactNode }) {
   const { role } = usePortal()
+  const base = useBasePath()
 
-  return role === 'participant' ? (
-    children
-  ) : (
-    <Navigate to="/dashboard" replace />
-  )
+  return role === 'participant' ? children : <Navigate to={base} replace />
 }
 
 function ProfileSettingsPanel() {

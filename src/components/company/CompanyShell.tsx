@@ -24,6 +24,7 @@ import {
 } from 'react-router-dom'
 import { BrandLogo } from '@/components/common/BrandLogo'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { useBasePath } from '@/hooks/useBasePath'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
 
 interface CompanyNavigationItem {
@@ -34,92 +35,100 @@ interface CompanyNavigationItem {
   end?: boolean
 }
 
-const navigationItems: CompanyNavigationItem[] = [
-  {
-    label: 'İcmal',
-    description: 'Əməliyyat mərkəzi',
-    to: '/company',
-    icon: House,
-    end: true,
-  },
-  {
-    label: 'Tədbirlər',
-    description: 'Yarat və idarə et',
-    to: '/company/events',
-    icon: CalendarDots,
-  },
-  {
-    label: 'Biletlər',
-    description: 'Növlər və bilet sahibləri',
-    to: '/company/tickets',
-    icon: Ticket,
-  },
-  {
-    label: 'Stendlər',
-    description: 'Zallar və yerləşdirmə',
-    to: '/company/stands',
-    icon: Storefront,
-  },
-  {
-    label: 'İştirakçılar',
-    description: 'Müraciətlər və təsdiqlər',
-    to: '/company/attendees',
-    icon: UsersThree,
-  },
-  {
-    label: 'Dəstəkçilər',
-    description: 'Giriş və check-in heyəti',
-    to: '/company/supporters',
-    icon: UserSwitch,
-  },
-  {
-    label: 'Analitika',
-    description: 'Axın və nəticələr',
-    to: '/company/analytics',
-    icon: ChartLineUp,
-  },
-  {
-    label: 'Şirkət profili',
-    description: 'Korporativ məlumatlar',
-    to: '/company/profile',
-    icon: GearSix,
-  },
-]
+function getNavigationItems(base: string): CompanyNavigationItem[] {
+  return [
+    {
+      label: 'İcmal',
+      description: 'Əməliyyat mərkəzi',
+      to: base,
+      icon: House,
+      end: true,
+    },
+    {
+      label: 'Tədbirlər',
+      description: 'Yarat və idarə et',
+      to: `${base}/events`,
+      icon: CalendarDots,
+    },
+    {
+      label: 'Biletlər',
+      description: 'Növlər və bilet sahibləri',
+      to: `${base}/tickets`,
+      icon: Ticket,
+    },
+    {
+      label: 'Stendlər',
+      description: 'Zallar və yerləşdirmə',
+      to: `${base}/stands`,
+      icon: Storefront,
+    },
+    {
+      label: 'İştirakçılar',
+      description: 'Müraciətlər və təsdiqlər',
+      to: `${base}/attendees`,
+      icon: UsersThree,
+    },
+    {
+      label: 'Dəstəkçilər',
+      description: 'Giriş və check-in heyəti',
+      to: `${base}/supporters`,
+      icon: UserSwitch,
+    },
+    {
+      label: 'Analitika',
+      description: 'Axın və nəticələr',
+      to: `${base}/analytics`,
+      icon: ChartLineUp,
+    },
+    {
+      label: 'Şirkət profili',
+      description: 'Korporativ məlumatlar',
+      to: `${base}/profile`,
+      icon: GearSix,
+    },
+  ]
+}
 
 const pageMeta: Record<string, { eyebrow: string; title: string }> = {
-  '/company': { eyebrow: 'Əməliyyat mərkəzi', title: 'İdarəetmə paneli' },
-  '/company/events': { eyebrow: 'Tədbir portfeli', title: 'Tədbirlər' },
-  '/company/events/create': {
+  '': { eyebrow: 'Əməliyyat mərkəzi', title: 'İdarəetmə paneli' },
+  '/events': { eyebrow: 'Tədbir portfeli', title: 'Tədbirlər' },
+  '/events/create': {
     eyebrow: 'Tədbir konstruktoru',
     title: 'Yeni tədbir',
   },
-  '/company/tickets': {
+  '/tickets': {
     eyebrow: 'Bilet əməliyyatları',
     title: 'Biletlər',
   },
-  '/company/stands': {
+  '/stands': {
     eyebrow: 'Sərgi xəritəsi',
     title: 'Stendlər idarəetməsi',
   },
-  '/company/attendees': {
+  '/attendees': {
     eyebrow: 'Qeydiyyat axını',
     title: 'İştirakçılar və müraciətlər',
   },
-  '/company/supporters': {
+  '/supporters': {
     eyebrow: 'Giriş komandası',
     title: 'Dəstəkçilər',
   },
-  '/company/analytics': { eyebrow: 'Canlı göstəricilər', title: 'Analitika' },
-  '/company/profile': {
+  '/analytics': { eyebrow: 'Canlı göstəricilər', title: 'Analitika' },
+  '/profile': {
     eyebrow: 'Təşkilat hesabı',
     title: 'Şirkət profili',
   },
 }
 
-function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+function Navigation({
+  base,
+  onNavigate,
+}: {
+  base: string
+  onNavigate?: () => void
+}) {
   return (
     <nav className="space-y-1.5 px-3" aria-label="Şirkət kabineti">
-      {navigationItems.map((item) => {
+      {getNavigationItems(base).map((item) => {
         const Icon = item.icon
         return (
           <NavLink
@@ -170,11 +179,12 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { session } = useCompanyPortal()
+  const base = useBasePath()
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#041780] text-white">
       <div className="flex h-24 shrink-0 items-center border-b border-white/10 px-6">
-        <Link to="/company" onClick={onNavigate} aria-label="Şirkət paneli">
+        <Link to={base} onClick={onNavigate} aria-label="Şirkət paneli">
           <BrandLogo className="w-[154px]" />
         </Link>
         <span className="border-cyan/35 bg-cyan/12 text-cyan ml-2 rounded-md border px-2 py-1 text-[8px] font-bold tracking-[0.16em] uppercase">
@@ -186,7 +196,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="px-6 pb-3 text-[9px] font-semibold tracking-[0.18em] text-white/36 uppercase">
           İdarəetmə
         </p>
-        <Navigation onNavigate={onNavigate} />
+        <Navigation base={base} onNavigate={onNavigate} />
       </div>
 
       <div className="border-t border-white/10 p-4">
@@ -228,7 +238,9 @@ export function CompanyShell() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { session, logout } = useCompanyPortal()
-  const meta = pageMeta[pathname] ?? pageMeta['/company']
+  const base = useBasePath()
+  const suffix = pathname.startsWith(base) ? pathname.slice(base.length) : ''
+  const meta = pageMeta[suffix] ?? pageMeta['']
 
   function handleLogout() {
     logout()

@@ -75,6 +75,7 @@ export function CompanyPortalProvider({ children }: { children: ReactNode }) {
   const session: CompanySession | null = isCompany
     ? {
         name: account.name,
+        username: account.username,
         email: account.email,
         organization: account.organization,
         temporary: account.temporary,
@@ -116,7 +117,8 @@ export function CompanyPortalProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (username: string, password: string) => {
-      await companyLogin(username, password)
+      const result = await companyLogin(username, password)
+      return result.type === 'company' ? result.username : username
     },
     [companyLogin],
   )

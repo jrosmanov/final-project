@@ -18,6 +18,7 @@ import type {
   CompanyEventStatus,
 } from '@/context/CompanyPortalContext'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
+import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 
 const emptyEvent: CompanyEventInput = {
@@ -53,9 +54,12 @@ function formatEventDate(date: string) {
 export function CompanyEvents() {
   const { events, addEvent, updateEvent, deleteEvent } = useCompanyPortal()
   const { pathname } = useLocation()
+  const { account } = useAuth()
   const routeBase = pathname.startsWith('/super-admin')
     ? '/super-admin'
-    : '/company'
+    : account?.type === 'company'
+      ? `/${account.username}/dashboard`
+      : '/company'
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEvent, setEditingEvent] = useState<CompanyEventRecord | null>(
     null,

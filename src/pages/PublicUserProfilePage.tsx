@@ -16,6 +16,7 @@ import { QrCode } from '@/components/portal/QrCode'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import type { PublicUserProfile } from '@/data/publicUsers'
 import { useApiResource } from '@/hooks/useApiResource'
+import { useBasePath } from '@/hooks/useBasePath'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { publicApi } from '@/services/api'
 
@@ -29,6 +30,7 @@ const fallbackRoleStyle = 'border-brand/25 bg-brand/8 text-brand dark:text-cyan'
 
 export function PublicUserProfilePage() {
   const { id } = useParams()
+  const base = useBasePath()
   const {
     data: profile,
     loading,
@@ -84,7 +86,7 @@ export function PublicUserProfilePage() {
           </Link>
           <div className="flex items-center gap-2">
             <Link
-              to="/dashboard"
+              to={base}
               className="border-line/35 bg-surface text-muted hover:border-accent hover:text-ink flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[10px] font-bold transition-colors"
             >
               <ArrowLeft size={15} weight="bold" />

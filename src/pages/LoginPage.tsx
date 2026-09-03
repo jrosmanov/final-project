@@ -65,9 +65,11 @@ export function LoginPage() {
         setSubmitted(true)
         void navigate('/supporter', { replace: true })
       } else {
-        await login(values.username.trim(), values.password)
+        const account = await login(values.username.trim(), values.password)
         setSubmitted(true)
-        void navigate('/dashboard', { replace: true })
+        const destination =
+          account.type === 'user' ? `/${account.username}/dashboard` : '/'
+        void navigate(destination, { replace: true })
       }
     } catch (caught) {
       setServerError(

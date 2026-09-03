@@ -1,6 +1,11 @@
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { BrandLogo } from '@/components/common/BrandLogo'
 import { AppLayout } from '@/components/layout/AppLayout'
+import {
+  DashboardGate,
+  LegacyCompanyDashboardRedirect,
+  LegacyUserDashboardRedirect,
+} from '@/components/routing/DashboardGate'
 import { AppProvider } from '@/context/AppProvider'
 import { AuthProvider } from '@/context/AuthProvider'
 import { CompanyPortalProvider } from '@/context/CompanyPortalProvider'
@@ -29,6 +34,11 @@ const UserPortalPage = lazy(() =>
 const CompanyPortalPage = lazy(() =>
   import('@/pages/CompanyPortalPage').then((module) => ({
     default: module.CompanyPortalPage,
+  })),
+)
+const CompanyLoginPage = lazy(() =>
+  import('@/pages/CompanyLoginPage').then((module) => ({
+    default: module.CompanyLoginPage,
   })),
 )
 const PublicUserProfilePage = lazy(() =>
@@ -79,8 +89,24 @@ export default function App() {
                   />
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/login" element={<LoginPage />} />
-                  <Route path="/dashboard/*" element={<UserPortalPage />} />
-                  <Route path="/company/*" element={<CompanyPortalPage />} />
+                  <Route path="/company/login" element={<CompanyLoginPage />} />
+                  <Route
+                    path="/:slug/dashboard/*"
+                    element={
+                      <DashboardGate
+                        userElement={<UserPortalPage />}
+                        companyElement={<CompanyPortalPage />}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/dashboard/*"
+                    element={<LegacyUserDashboardRedirect />}
+                  />
+                  <Route
+                    path="/company/*"
+                    element={<LegacyCompanyDashboardRedirect />}
+                  />
                   <Route
                     path="/dashboard/users/:id"
                     element={<PublicUserProfilePage />}

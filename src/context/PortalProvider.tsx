@@ -16,6 +16,7 @@ import {
   type StandMeetingRequestInput,
 } from '@/context/PortalContext'
 import { useAuth } from '@/hooks/useAuth'
+import { useBasePath } from '@/hooks/useBasePath'
 import { usePlatformSettings } from '@/hooks/usePlatformSettings'
 import { meApi } from '@/services/api'
 
@@ -31,16 +32,17 @@ const emptyPersonalStand: PersonalStandProfile = {
   contacts: { website: '', linkedin: '', email: '', phone: '' },
 }
 
-function getViewFromPath(pathname: string): PortalView | null {
-  if (pathname.startsWith('/dashboard/my-events')) return 'my-events'
-  if (pathname.startsWith('/dashboard/stands')) return 'stands'
-  if (pathname.startsWith('/dashboard/notifications')) return 'notifications'
-  if (pathname.startsWith('/dashboard/events')) return 'catalog'
-  if (pathname.startsWith('/dashboard/profile')) return 'settings'
-  if (pathname.startsWith('/dashboard/networking-badge')) return 'badge'
-  if (pathname.startsWith('/dashboard/my-stand')) return 'directory'
-  if (pathname.startsWith('/dashboard/meetings')) return 'meetings'
-  if (pathname === '/dashboard') return 'overview'
+function getViewFromPath(pathname: string, base: string): PortalView | null {
+  const suffix = pathname.startsWith(base) ? pathname.slice(base.length) : ''
+  if (suffix.startsWith('/my-events')) return 'my-events'
+  if (suffix.startsWith('/stands')) return 'stands'
+  if (suffix.startsWith('/notifications')) return 'notifications'
+  if (suffix.startsWith('/events')) return 'catalog'
+  if (suffix.startsWith('/profile')) return 'settings'
+  if (suffix.startsWith('/networking-badge')) return 'badge'
+  if (suffix.startsWith('/my-stand')) return 'directory'
+  if (suffix.startsWith('/meetings')) return 'meetings'
+  if (suffix === '') return 'overview'
   return null
 }
 
@@ -48,6 +50,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const platformSettings = usePlatformSettings()
   const { account } = useAuth()
+  const base = useBasePath()
 
   const isUser = account?.type === 'user'
   const accountKey = account && 'id' in account ? account.id : ''
@@ -168,7 +171,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     0,
   )
 
-  const activeView = getViewFromPath(pathname) ?? 'overview'
+  const activeView = getViewFromPath(pathname, base) ?? 'overview'
 
   const value = useMemo(
     () => ({

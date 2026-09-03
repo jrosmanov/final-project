@@ -14,6 +14,7 @@ import {
 } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
+import { useBasePath } from '@/hooks/useBasePath'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 
 interface MetricCardProps {
@@ -61,6 +62,7 @@ function MetricCard({
 
 export function CompanyOverview() {
   const { events, applications, supporters, session } = useCompanyPortal()
+  const base = useBasePath()
   useDocumentTitle('Şirkət paneli | eBilet Store')
 
   const liveEvent = events.find((event) => event.status === 'live') ?? events[0]
@@ -92,7 +94,7 @@ export function CompanyOverview() {
           </p>
         </div>
         <Link
-          to="/company/events"
+          to={`${base}/events`}
           className="bg-deep hover:bg-brand inline-flex min-h-11 w-fit items-center gap-2 rounded-xl px-4 text-xs font-bold text-white transition-[background-color,transform] hover:-translate-y-0.5"
         >
           Tədbirləri idarə et
@@ -187,7 +189,7 @@ export function CompanyOverview() {
                 </div>
               </div>
               <Link
-                to="/company/attendees"
+                to={`${base}/attendees`}
                 className="text-deep inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-xs font-bold transition-transform hover:-translate-y-0.5"
               >
                 Müraciətlərə bax
@@ -246,7 +248,7 @@ export function CompanyOverview() {
           <div className="flex items-center justify-between">
             <h3 className="text-ink text-base font-bold">Son müraciətlər</h3>
             <Link
-              to="/company/attendees"
+              to={`${base}/attendees`}
               className="text-brand hover:text-accent text-[10px] font-bold transition-colors"
             >
               Hamısına bax
@@ -293,7 +295,7 @@ export function CompanyOverview() {
           <div className="flex items-center justify-between">
             <h3 className="text-ink text-base font-bold">Yaxın tədbirlər</h3>
             <Link
-              to="/company/events"
+              to={`${base}/events`}
               className="text-brand hover:text-accent text-[10px] font-bold transition-colors"
             >
               Təqvimə bax

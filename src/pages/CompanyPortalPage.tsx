@@ -10,8 +10,8 @@ import { CompanyStands } from '@/components/company/CompanyStands'
 import { CompanySupporters } from '@/components/company/CompanySupporters'
 import { CompanyTickets } from '@/components/company/CompanyTickets'
 import { useAuth } from '@/hooks/useAuth'
+import { useBasePath } from '@/hooks/useBasePath'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
-import { CompanyLoginPage } from '@/pages/CompanyLoginPage'
 
 function ProtectedCompanyRoute() {
   const { session } = useCompanyPortal()
@@ -31,9 +31,10 @@ function ProtectedCompanyRoute() {
 }
 
 export function CompanyPortalPage() {
+  const base = useBasePath()
+
   return (
     <Routes>
-      <Route path="login" element={<CompanyLoginPage />} />
       <Route element={<ProtectedCompanyRoute />}>
         <Route element={<CompanyShell />}>
           <Route index element={<CompanyOverview />} />
@@ -47,9 +48,9 @@ export function CompanyPortalPage() {
           <Route path="profile" element={<CompanySettings />} />
           <Route
             path="settings"
-            element={<Navigate to="/company/profile" replace />}
+            element={<Navigate to={`${base}/profile`} replace />}
           />
-          <Route path="*" element={<Navigate to="/company" replace />} />
+          <Route path="*" element={<Navigate to={base} replace />} />
         </Route>
       </Route>
     </Routes>

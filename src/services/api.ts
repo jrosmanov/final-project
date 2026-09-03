@@ -134,6 +134,7 @@ export interface CompanyAccount {
   type: 'company'
   id: string
   name: string
+  username: string
   email: string
   organization: string
   temporary: boolean

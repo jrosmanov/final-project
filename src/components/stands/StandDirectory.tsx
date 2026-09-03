@@ -38,6 +38,7 @@ import {
   type StandRecord,
 } from '@/data/stands'
 import { useApiResource } from '@/hooks/useApiResource'
+import { useBasePath } from '@/hooks/useBasePath'
 import { usePortal } from '@/hooks/usePortal'
 import { publicApi } from '@/services/api'
 
@@ -559,6 +560,7 @@ function StandDialog({
   const [proposedTime, setProposedTime] = useState('14:30')
   const [location, setLocation] =
     useState<MeetingLocationPreference>('their-stand')
+  const base = useBasePath()
 
   function handleMeetingSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -666,7 +668,7 @@ function StandDialog({
                       {meetingLocationLabels[submittedMeeting.location]}
                     </p>
                     <Link
-                      to="/dashboard/notifications"
+                      to={`${base}/notifications`}
                       className="border-deep/20 mt-3 ml-7 inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-[11px] font-bold"
                     >
                       Bildirişlərə bax

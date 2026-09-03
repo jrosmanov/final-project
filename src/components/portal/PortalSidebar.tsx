@@ -19,6 +19,7 @@ import { Link, NavLink } from 'react-router-dom'
 import { BrandLogo } from '@/components/common/BrandLogo'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import type { PortalRole, PortalView } from '@/context/PortalContext'
+import { useBasePath } from '@/hooks/useBasePath'
 import { usePortal } from '@/hooks/usePortal'
 
 interface NavItem {
@@ -29,73 +30,77 @@ interface NavItem {
   end?: boolean
 }
 
-const baseItems: NavItem[] = [
-  {
-    view: 'overview',
-    label: 'İcmal',
-    icon: House,
-    to: '/dashboard',
-    end: true,
-  },
-  {
-    view: 'catalog',
-    label: 'Tədbirlər',
-    icon: CalendarDots,
-    to: '/dashboard/events',
-  },
-  {
-    view: 'my-events',
-    label: 'Tədbirlərim',
-    icon: Ticket,
-    to: '/dashboard/my-events',
-    end: true,
-  },
-  {
-    view: 'stands',
-    label: 'Tədbir stendləri',
-    icon: Storefront,
-    to: '/dashboard/stands',
-    end: true,
-  },
-  {
-    view: 'badge',
-    label: 'Networking Badge',
-    icon: IdentificationBadge,
-    to: '/dashboard/networking-badge',
-    end: true,
-  },
-  {
-    view: 'notifications',
-    label: 'Bildirişlər',
-    icon: BellRinging,
-    to: '/dashboard/notifications',
-    end: true,
-  },
-  {
-    view: 'settings',
-    label: 'Profil ayarları',
-    icon: GearSix,
-    to: '/dashboard/profile',
-    end: true,
-  },
-]
+function getBaseItems(base: string): NavItem[] {
+  return [
+    {
+      view: 'overview',
+      label: 'İcmal',
+      icon: House,
+      to: base,
+      end: true,
+    },
+    {
+      view: 'catalog',
+      label: 'Tədbirlər',
+      icon: CalendarDots,
+      to: `${base}/events`,
+    },
+    {
+      view: 'my-events',
+      label: 'Tədbirlərim',
+      icon: Ticket,
+      to: `${base}/my-events`,
+      end: true,
+    },
+    {
+      view: 'stands',
+      label: 'Tədbir stendləri',
+      icon: Storefront,
+      to: `${base}/stands`,
+      end: true,
+    },
+    {
+      view: 'badge',
+      label: 'Networking Badge',
+      icon: IdentificationBadge,
+      to: `${base}/networking-badge`,
+      end: true,
+    },
+    {
+      view: 'notifications',
+      label: 'Bildirişlər',
+      icon: BellRinging,
+      to: `${base}/notifications`,
+      end: true,
+    },
+    {
+      view: 'settings',
+      label: 'Profil ayarları',
+      icon: GearSix,
+      to: `${base}/profile`,
+      end: true,
+    },
+  ]
+}
 
-const participantItems: NavItem[] = [
-  {
-    view: 'directory',
-    label: 'Stendim',
-    icon: Storefront,
-    to: '/dashboard/my-stand',
-    end: true,
-  },
-  {
-    view: 'meetings',
-    label: 'Görüşlər və sorğular',
-    icon: VideoCamera,
-    to: '/dashboard/meetings',
-    end: true,
-  },
-]
+function getParticipantItems(base: string): NavItem[] {
+  return [
+    {
+      view: 'directory',
+      label: 'Stendim',
+      icon: Storefront,
+      to: `${base}/my-stand`,
+      end: true,
+    },
+    {
+      view: 'meetings',
+      label: 'Görüşlər və sorğular',
+      icon: VideoCamera,
+      to: `${base}/meetings`,
+      end: true,
+    },
+  ]
+}
 
 interface SidebarPanelProps {
   role: PortalRole
@@ -227,9 +232,12 @@ function SidebarPanel({
 
 export function PortalSidebar() {
   const { role, unreadNotificationCount } = usePortal()
+  const base = useBasePath()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const items =
-    role === 'participant' ? [...baseItems, ...participantItems] : baseItems
+    role === 'participant'
+      ? [...getBaseItems(base), ...getParticipantItems(base)]
+      : getBaseItems(base)
 
   return (
     <>

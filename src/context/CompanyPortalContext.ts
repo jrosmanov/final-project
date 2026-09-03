@@ -29,6 +29,7 @@ export interface StandHallAssignment {
 
 export interface CompanySession {
   name: string
+  username: string
   email: string
   organization: string
   temporary: boolean
@@ -168,7 +169,7 @@ export interface CompanyPortalContextValue {
   profile: CompanyProfile
   permissions: CompanyPortalPermissions
   refresh: () => Promise<void>
-  login: (username: string, password: string) => Promise<void>
+  login: (username: string, password: string) => Promise<string>
   logout: () => void
   addEvent: (event: CompanyEventInput) => Promise<CompanyEventRecord>
   updateEvent: (id: string, event: CompanyEventInput) => Promise<void>

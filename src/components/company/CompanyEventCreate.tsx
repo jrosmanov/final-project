@@ -30,6 +30,7 @@ import type {
   StandHallAssignment,
 } from '@/context/CompanyPortalContext'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
+import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 
 type PriceMode = 'free' | 'paid'
@@ -183,9 +184,12 @@ export function CompanyEventCreate() {
   const { addEvent } = useCompanyPortal()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { account } = useAuth()
   const routeBase = pathname.startsWith('/super-admin')
     ? '/super-admin'
-    : '/company'
+    : account?.type === 'company'
+      ? `/${account.username}/dashboard`
+      : '/company'
   useDocumentTitle('Yeni tədbir | Şirkət paneli')
 
   const totalStands = state.standAssignments.reduce(

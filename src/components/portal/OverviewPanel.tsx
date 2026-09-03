@@ -11,6 +11,7 @@ import {
 import { motion, useReducedMotion } from 'motion/react'
 import { Link } from 'react-router-dom'
 import { QrCode } from '@/components/portal/QrCode'
+import { useBasePath } from '@/hooks/useBasePath'
 import { usePortal } from '@/hooks/usePortal'
 
 const schedule = [
@@ -46,6 +47,7 @@ const schedule = [
 
 export function OverviewPanel() {
   const { role } = usePortal()
+  const base = useBasePath()
   const reduceMotion = useReducedMotion()
   const isParticipant = role === 'participant'
 
@@ -142,7 +144,7 @@ export function OverviewPanel() {
               </div>
             </div>
             <Link
-              to="/dashboard/events"
+              to={`${base}/events`}
               className="from-deep to-accent group flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(122,58,208,0.22)] transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0"
             >
               Tədbirlərə bax
@@ -174,7 +176,7 @@ export function OverviewPanel() {
             </div>
           </div>
           <Link
-            to="/dashboard/my-stand"
+            to={`${base}/my-stand`}
             className="border-brand/25 text-brand portal-accent-text hover:bg-brand group flex min-h-12 items-center justify-center gap-2 rounded-xl border px-5 text-sm font-semibold transition-[background-color,color,transform] hover:-translate-y-0.5 hover:text-white active:translate-y-0"
           >
             Stendimi aç

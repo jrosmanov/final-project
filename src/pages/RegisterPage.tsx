@@ -78,7 +78,7 @@ export function RegisterPage() {
         facebook: values.facebook.trim(),
       })
       setSubmitted(true)
-      void navigate('/dashboard', { replace: true })
+      void navigate(`/${values.username.trim()}/dashboard`, { replace: true })
     } catch (caught) {
       setServerError(
         caught instanceof ApiError

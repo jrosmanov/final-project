@@ -20,6 +20,7 @@ import { RegistrationDialog } from '@/components/events/RegistrationDialog'
 import { StandDirectory } from '@/components/stands/StandDirectory'
 import { formatEventPrice, type EventRecord } from '@/data/events'
 import { useApiResource } from '@/hooks/useApiResource'
+import { useBasePath } from '@/hooks/useBasePath'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { publicApi } from '@/services/api'
 
@@ -36,6 +37,7 @@ interface EventDetailPageProps {
 export function EventDetailPage({ eventId }: EventDetailPageProps = {}) {
   const { id } = useParams<{ id: string }>()
   const resolvedId = eventId ?? id
+  const base = useBasePath()
   const { data: event, loading } = useApiResource<EventRecord>(
     (signal) => publicApi.event(resolvedId!, signal),
     [resolvedId],
@@ -50,13 +52,14 @@ export function EventDetailPage({ eventId }: EventDetailPageProps = {}) {
     )
   }
 
-  if (!event) return <Navigate to="/dashboard/events" replace />
+  if (!event) return <Navigate to={`${base}/events`} replace />
 
   return <EventDetail event={event} />
 }
 
 function EventDetail({ event }: { event: EventRecord }) {
   useDocumentTitle(`${event.title} | TƏMAS`)
+  const base = useBasePath()
   const [registrationOpen, setRegistrationOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<EventDetailTab>('about')
   const isPast = event.status === 'past'
@@ -67,7 +70,7 @@ function EventDetail({ event }: { event: EventRecord }) {
       <section className="border-line/30 border-b">
         <div className="pt-1 pb-8 sm:pb-10">
           <Link
-            to="/dashboard/events"
+            to={`${base}/events`}
             className="text-muted hover:text-ink inline-flex items-center gap-2 text-xs font-semibold transition-colors"
           >
             <ArrowLeft size={17} weight="bold" />
