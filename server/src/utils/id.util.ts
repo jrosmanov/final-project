@@ -21,6 +21,11 @@ export function generateToken(prefix = 'GATE') {
   return `${prefix}-${randomCode(4)}-${randomCode(4)}`
 }
 
+/** Opaque 256-bit identifier carried by a single event registration QR. */
+export function registrationQrToken() {
+  return randomBytes(32).toString('base64url')
+}
+
 export function initialsOf(name: string) {
   return name
     .trim()

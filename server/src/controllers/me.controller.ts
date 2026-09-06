@@ -30,6 +30,10 @@ export async function listEvents(req: Request, res: Response) {
   res.json(await registrationService.listMyEvents(userId(req)))
 }
 
+export async function listApprovedEvents(req: Request, res: Response) {
+  res.json(await registrationService.listMyApprovedEvents(userId(req)))
+}
+
 export async function createRegistration(req: Request, res: Response) {
   const input = validate(createRegistrationSchema, req.body)
   res
@@ -79,10 +83,7 @@ export async function updateStand(req: Request, res: Response) {
 }
 
 export async function listDirectory(req: Request, res: Response) {
-  res.json(
-    await registrationService.listDirectory(
-      userId(req),
-      req.query.eventId as string,
-    ),
-  )
+  const eventId =
+    typeof req.query.eventId === 'string' ? req.query.eventId : undefined
+  res.json(await registrationService.listDirectory(userId(req), eventId))
 }

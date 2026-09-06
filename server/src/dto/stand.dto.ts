@@ -7,6 +7,7 @@ import type {
   User,
 } from '@prisma/client'
 import { initialsOf } from '../utils/id.util'
+import { jsonStringArray } from '../utils/json.util'
 
 export function toHall(hall: ExhibitionHall) {
   return {
@@ -52,7 +53,7 @@ export function toPersonalStand(stand: PersonalStand | null) {
     companyName: stand.companyName,
     category: stand.category,
     bio: stand.bio,
-    products: stand.products,
+    products: jsonStringArray(stand.products),
     contacts: {
       website: stand.website,
       linkedin: stand.linkedin,
@@ -82,7 +83,7 @@ export function toDirectoryStand(
     category: personal?.category ?? stand.hall?.zone ?? 'Texnologiya',
     hall: stand.hall?.name ?? '',
     description: personal?.bio ?? '',
-    products: personal?.products ?? [],
+    products: jsonStringArray(personal?.products),
     website: personal?.website ?? '',
     participantId: stand.participantId,
     representative: {

@@ -24,6 +24,7 @@ import {
 } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type {
+  CompanyEventStatus,
   EventAgendaSlot,
   EventCategory,
   EventSpeakerProfile,
@@ -32,6 +33,7 @@ import type {
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
 import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { ApiError } from '@/services/api'
 
 type PriceMode = 'free' | 'paid'
 
@@ -52,6 +54,7 @@ interface EventCreationState {
   capacity: number
   priceMode: PriceMode
   price: number
+  status: CompanyEventStatus
   categories: EventCategory[]
   agenda: EventAgendaSlot[]
   speakers: EventSpeakerProfile[]
@@ -112,6 +115,7 @@ const initialState: EventCreationState = {
   capacity: 300,
   priceMode: 'free',
   price: 0,
+  status: 'draft',
   categories: ['Texnologiya'],
   agenda: [{ id: 'agenda-initial', time: '09:30', title: '', speaker: '' }],
   speakers: [{ id: 'speaker-initial', name: '', role: '', avatarUrl: '' }],
@@ -181,6 +185,7 @@ function SectionHeading({
 export function CompanyEventCreate() {
   const [state, dispatch] = useReducer(eventCreationReducer, initialState)
   const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const { addEvent } = useCompanyPortal()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -243,32 +248,45 @@ export function CompanyEventCreate() {
     })
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (state.step < 3) return
+    if (state.step < 3 || isSaving) return
+
     setIsSaving(true)
-    void addEvent({
-      title: state.title,
-      subtitle: state.subtitle,
-      bannerDataUrl: state.bannerDataUrl,
-      date: state.date,
-      endDate: state.endDate || state.date,
-      startTime: state.startTime,
-      endTime: state.endTime,
-      description: state.description,
-      venue: state.venue,
-      hall: state.hall,
-      zone: state.zone,
-      mapUrl: state.mapUrl,
-      capacity: state.capacity,
-      price: state.priceMode === 'free' ? 'Ödənişsiz' : `₼${state.price}`,
-      categories: state.categories,
-      agenda: state.agenda.filter((slot) => slot.title.trim()),
-      speakers: state.speakers.filter((speaker) => speaker.name.trim()),
-      standAssignments: state.standAssignments,
-      status: 'draft',
-    })
-    void navigate(`${routeBase}/events`, { replace: true })
+    setSaveError('')
+
+    try {
+      await addEvent({
+        title: state.title,
+        subtitle: state.subtitle,
+        bannerDataUrl: state.bannerDataUrl,
+        date: state.date,
+        endDate: state.endDate || state.date,
+        startTime: state.startTime,
+        endTime: state.endTime,
+        description: state.description,
+        venue: state.venue,
+        hall: state.hall,
+        zone: state.zone,
+        mapUrl: state.mapUrl,
+        capacity: state.capacity,
+        price: state.priceMode === 'free' ? 'Ödənişsiz' : `₼${state.price}`,
+        categories: state.categories,
+        agenda: state.agenda.filter((slot) => slot.title.trim()),
+        speakers: state.speakers.filter((speaker) => speaker.name.trim()),
+        standAssignments: state.standAssignments,
+        status: state.status,
+      })
+      void navigate(`${routeBase}/events`, { replace: true })
+    } catch (caught) {
+      setSaveError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'Tədbiri yaratmaq mümkün olmadı. Bir az sonra yenidən cəhd edin.',
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -291,7 +309,7 @@ export function CompanyEventCreate() {
           </p>
         </div>
         <span className="border-accent/30 bg-accent/8 text-brand dark:text-cyan inline-flex w-fit rounded-full border px-3 py-1.5 text-[9px] font-bold">
-          Qaralama avtomatik qorunur
+          Yayım statusunu son addımda seçin
         </span>
       </div>
 
@@ -590,6 +608,7 @@ export function CompanyEventCreate() {
                     <span className="company-field-label">Xəritə linki</span>
                     <input
                       type="url"
+                      maxLength={2048}
                       className="portal-input"
                       value={state.mapUrl}
                       onChange={(event) =>
@@ -915,7 +934,7 @@ export function CompanyEventCreate() {
                 <SectionHeading
                   icon={Storefront}
                   title="Stend planı və son yoxlama"
-                  description="Sərgi sahəsini zallara bölün və tədbiri qaralama kimi yaradın."
+                  description="Sərgi sahəsini zallara bölün və tədbirin ictimai yayım statusunu seçin."
                 />
 
                 <div className="mt-6 space-y-3">
@@ -997,6 +1016,39 @@ export function CompanyEventCreate() {
                   <Plus size={15} weight="bold" /> Zal əlavə et
                 </button>
 
+                <div className="border-line/30 bg-canvas/45 mt-6 rounded-2xl border p-4">
+                  <label>
+                    <span className="company-field-label">Yayım statusu</span>
+                    <select
+                      className="portal-input cursor-pointer"
+                      value={state.status}
+                      onChange={(event) =>
+                        dispatch({
+                          type: 'patch',
+                          patch: {
+                            status: event.target.value as CompanyEventStatus,
+                          },
+                        })
+                      }
+                    >
+                      <option value="draft">
+                        Qaralama — ictimai kataloqda görünmür
+                      </option>
+                      <option value="scheduled">
+                        Yayımla — ictimai kataloqda görünür
+                      </option>
+                      <option value="live">
+                        Aktiv — ictimai kataloqda görünür
+                      </option>
+                    </select>
+                  </label>
+                  <p className="text-muted mt-2 text-[9px] leading-4">
+                    Qaralama tədbirlər yalnız idarəetmə panelində görünür.
+                    Yayımlanmış və aktiv tədbirlər GET /api/events nəticəsinə
+                    daxil edilir.
+                  </p>
+                </div>
+
                 <div className="company-builder-summary mt-7 overflow-hidden rounded-3xl bg-[#041780] p-5 text-white sm:p-6">
                   <p className="text-cyan text-[9px] font-bold tracking-[0.14em] uppercase">
                     Yaradılacaq tədbir
@@ -1050,6 +1102,16 @@ export function CompanyEventCreate() {
             ) : null}
           </div>
 
+          {saveError ? (
+            <p
+              role="alert"
+              aria-live="polite"
+              className="mt-4 rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-300"
+            >
+              {saveError}
+            </p>
+          ) : null}
+
           <div className="border-line/30 bg-surface mt-4 flex flex-col-reverse gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="button"
@@ -1077,7 +1139,11 @@ export function CompanyEventCreate() {
                 className="bg-deep hover:bg-brand flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-xs font-bold text-white transition-colors disabled:opacity-60"
               >
                 <Check size={16} weight="bold" />
-                {isSaving ? 'Yaradılır…' : 'Tədbiri yarat'}
+                {isSaving
+                  ? 'Yaradılır…'
+                  : state.status === 'draft'
+                    ? 'Qaralama kimi saxla'
+                    : 'Tədbiri yarat və yayımla'}
               </button>
             )}
           </div>

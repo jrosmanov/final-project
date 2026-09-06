@@ -20,7 +20,10 @@ import { BrandLogo } from '@/components/common/BrandLogo'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import type { PortalRole, PortalView } from '@/context/PortalContext'
 import { useBasePath } from '@/hooks/useBasePath'
+import { useAuth } from '@/hooks/useAuth'
+import { useApiResource } from '@/hooks/useApiResource'
 import { usePortal } from '@/hooks/usePortal'
+import { meApi } from '@/services/api'
 
 interface NavItem {
   view: PortalView
@@ -106,6 +109,10 @@ interface SidebarPanelProps {
   role: PortalRole
   items: NavItem[]
   unreadNotificationCount: number
+  eventCount: number
+  accountName: string
+  accountInitials: string
+  onLogout: () => void
   onClose?: () => void
 }
 
@@ -113,6 +120,10 @@ function SidebarPanel({
   role,
   items,
   unreadNotificationCount,
+  eventCount,
+  accountName,
+  accountInitials,
+  onLogout,
   onClose,
 }: SidebarPanelProps) {
   return (
@@ -186,7 +197,7 @@ function SidebarPanel({
                   <span>{item.label}</span>
                   {item.view === 'my-events' ? (
                     <span className="border-accent/30 bg-accent/10 text-brand portal-accent-text ml-auto rounded-full border px-2 py-0.5 text-[10px] font-bold">
-                      4
+                      {eventCount}
                     </span>
                   ) : null}
                   {item.view === 'notifications' &&
@@ -205,11 +216,11 @@ function SidebarPanel({
       <div className="shrink-0 px-4 pb-5">
         <div className="border-line/35 mb-3 flex items-center gap-3 border-t px-2 pt-5">
           <span className="from-brand to-accent grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-sm font-bold text-white">
-            EN
+            {accountInitials}
           </span>
           <span className="min-w-0 flex-1">
             <span className="text-ink block truncate text-sm font-semibold">
-              Emin Novruzov
+              {accountName}
             </span>
             <span className="text-muted block truncate text-xs">
               {role === 'participant' ? 'İştirakçı' : 'Qonaq hesabı'}
@@ -219,7 +230,10 @@ function SidebarPanel({
         </div>
         <Link
           to="/login"
-          onClick={onClose}
+          onClick={() => {
+            onLogout()
+            onClose?.()
+          }}
           className="text-muted hover:bg-accent/8 hover:text-ink flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors"
         >
           <SignOut size={19} />
@@ -232,8 +246,18 @@ function SidebarPanel({
 
 export function PortalSidebar() {
   const { role, unreadNotificationCount } = usePortal()
+  const { account, logout } = useAuth()
   const base = useBasePath()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const user = account?.type === 'user' ? account : null
+  const { data: registrations } = useApiResource(
+    (signal) => meApi.myEvents(signal),
+    [],
+    { enabled: Boolean(user) },
+  )
+  const accountName = user?.name ?? ''
+  const accountInitials = user?.initials ?? ''
+  const eventCount = registrations?.length ?? 0
   const items =
     role === 'participant'
       ? [...getBaseItems(base), ...getParticipantItems(base)]
@@ -264,6 +288,10 @@ export function PortalSidebar() {
           role={role}
           items={items}
           unreadNotificationCount={unreadNotificationCount}
+          eventCount={eventCount}
+          accountName={accountName}
+          accountInitials={accountInitials}
+          onLogout={logout}
         />
       </aside>
 
@@ -281,6 +309,10 @@ export function PortalSidebar() {
               role={role}
               items={items}
               unreadNotificationCount={unreadNotificationCount}
+              eventCount={eventCount}
+              accountName={accountName}
+              accountInitials={accountInitials}
+              onLogout={logout}
               onClose={() => setDrawerOpen(false)}
             />
           </Dialog.Content>

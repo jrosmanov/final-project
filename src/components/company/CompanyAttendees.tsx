@@ -221,7 +221,7 @@ export function CompanyAttendees() {
                       Göndərilib: {application.submittedAt}
                     </p>
                     <Link
-                      to={`/users/${application.id}`}
+                      to={`/users/${application.userId}`}
                       className="text-brand hover:text-accent dark:text-cyan mt-1.5 inline-flex text-[9px] font-bold transition-colors"
                     >
                       İctimai profilə bax

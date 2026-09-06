@@ -1,4 +1,4 @@
-git /**
+/**
  * OpenAPI 3.0 description of the TƏMAS API.
  *
  * Served as JSON at /api/docs.json and rendered by Swagger UI at /api/docs.
@@ -18,9 +18,7 @@ function body(schema: Record<string, unknown>, required = true) {
 function json(description: string, schema?: Record<string, unknown>) {
   return {
     description,
-    ...(schema
-      ? { content: { 'application/json': { schema } } }
-      : {}),
+    ...(schema ? { content: { 'application/json': { schema } } } : {}),
   }
 }
 
@@ -54,8 +52,14 @@ export const openApiDocument = {
     { name: 'Auth', description: 'Giriş, qeydiyyat və sessiya' },
     { name: 'Public', description: 'Açıq kataloq — token tələb olunmur' },
     { name: 'Me', description: 'İştirakçı kabineti (user tokeni)' },
-    { name: 'Company', description: 'Təşkilatçı paneli (company/supporter tokeni)' },
-    { name: 'Super Admin', description: 'Platforma nəzarəti (super-admin tokeni)' },
+    {
+      name: 'Company',
+      description: 'Təşkilatçı paneli (company/supporter tokeni)',
+    },
+    {
+      name: 'Super Admin',
+      description: 'Platforma nəzarəti (super-admin tokeni)',
+    },
   ],
   components: {
     securitySchemes: {
@@ -170,11 +174,13 @@ export const openApiDocument = {
         type: 'object',
         properties: {
           id: { type: 'string' },
+          userId: { type: 'string' },
           name: { type: 'string' },
           email: { type: 'string' },
           company: { type: 'string' },
           role: { type: 'string' },
           event: { type: 'string' },
+          eventId: { type: 'string' },
           status: {
             type: 'string',
             enum: ['pending', 'approved', 'declined', 'completed'],
@@ -191,8 +197,19 @@ export const openApiDocument = {
           eventId: { type: 'string' },
           registrationType: { type: 'string', enum: ['guest', 'participant'] },
           status: { type: 'string' },
+          ticketActive: { type: 'boolean' },
           ticketCode: { type: 'string' },
+          qrToken: { type: 'string', minLength: 32, maxLength: 64 },
+          ticketHolderName: { type: 'string' },
+          ticketTypeId: { type: 'string', nullable: true },
+          ticketTypeName: { type: 'string' },
+          ticketPrice: { type: 'number', minimum: 0 },
+          paymentStatus: {
+            type: 'string',
+            enum: ['not_required', 'paid'],
+          },
           checkedIn: { type: 'boolean' },
+          email: { type: 'string', format: 'email' },
         },
       },
       Notification: {
@@ -321,6 +338,9 @@ export const openApiDocument = {
           allocation: { type: 'integer', minimum: 0 },
           privileges: { type: 'array', items: { type: 'string' } },
           active: { type: 'boolean' },
+          issued: { type: 'integer', minimum: 0 },
+          remaining: { type: 'integer', minimum: 0, nullable: true },
+          soldOut: { type: 'boolean' },
         },
       },
       TicketHolder: {
@@ -527,16 +547,9 @@ export const openApiDocument = {
       get: {
         tags: ['Public'],
         summary: 'Tədbir kataloqu',
+        description:
+          'Status, tarix və yayım vəziyyətindən asılı olmayaraq bütün tədbirləri qaytarır.',
         security: [],
-        parameters: [
-          {
-            name: 'status',
-            in: 'query',
-            schema: { type: 'string', enum: ['active', 'upcoming', 'past'] },
-          },
-          { name: 'category', in: 'query', schema: { type: 'string' } },
-          { name: 'search', in: 'query', schema: { type: 'string' } },
-        ],
         responses: { 200: json('Tədbirlər', arrayOf('PublicEvent')) },
       },
     },
@@ -544,6 +557,8 @@ export const openApiDocument = {
       get: {
         tags: ['Public'],
         summary: 'Tədbir detalları (slug və ya id)',
+        description:
+          'Mövcud tədbiri statusundan, tarixindən və yayım vəziyyətindən asılı olmayaraq qaytarır.',
         security: [],
         parameters: [pathId],
         responses: {
@@ -552,24 +567,49 @@ export const openApiDocument = {
         },
       },
     },
-    '/api/events/{id}/stands': {
+    '/api/events/{id}/ticket-types': {
       get: {
         tags: ['Public'],
-        summary: 'Tədbirin yayımlanmış stendləri',
+        summary: 'Tədbirin aktiv bilet növləri (slug və ya id)',
         security: [],
         parameters: [pathId],
-        responses: { 200: json('Stendlər', arrayOf('DirectoryStand')) },
+        responses: {
+          200: json('Bilet növləri', arrayOf('TicketTier')),
+          404: { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/api/events/{id}/stands': {
+      get: {
+        tags: ['Me'],
+        summary: 'Tədbirin yayımlanmış stendləri',
+        security: bearer,
+        parameters: [pathId],
+        responses: {
+          200: json('Stendlər', arrayOf('DirectoryStand')),
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+        },
       },
     },
     '/api/stands': {
       get: {
-        tags: ['Public'],
+        tags: ['Me'],
         summary: 'Bütün yayımlanmış stendlər',
-        security: [],
+        security: bearer,
         parameters: [
-          { name: 'eventId', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'eventId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+          },
         ],
-        responses: { 200: json('Stendlər', arrayOf('DirectoryStand')) },
+        responses: {
+          200: json('Stendlər', arrayOf('DirectoryStand')),
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+        },
       },
     },
     '/api/users/{id}': {
@@ -638,19 +678,25 @@ export const openApiDocument = {
         tags: ['Me'],
         summary: 'Tədbirə qeydiyyat',
         description:
-          'Qonaq qeydiyyatı dərhal təsdiqlənir; iştirakçı müraciəti təşkilatçı tərəfindən yoxlanılır.',
+          'Server bilet növünün tədbirə aidliyini, aktivliyini, tutumunu və real qiymətini yoxlayır. Ödənişli biletlər demo ödəniş tokeni tələb edir; xam kart məlumatları API-yə göndərilmir.',
         security: bearer,
         requestBody: body({
           type: 'object',
-          required: ['eventId', 'registrationType'],
+          required: ['eventId', 'ticketTypeId', 'registrationType', 'email'],
           properties: {
             eventId: { type: 'string' },
+            ticketTypeId: { type: 'string' },
             registrationType: {
               type: 'string',
               enum: ['guest', 'participant'],
             },
+            email: { type: 'string', format: 'email', maxLength: 191 },
             company: { type: 'string' },
             jobRole: { type: 'string' },
+            paymentToken: {
+              type: 'string',
+              enum: ['demo_payment_approved', 'demo_payment_declined'],
+            },
           },
         }),
         responses: {
@@ -675,6 +721,16 @@ export const openApiDocument = {
         summary: 'Qeydiyyatlarım + tədbir detalları',
         security: bearer,
         responses: { 200: json('Siyahı') },
+      },
+    },
+    '/api/me/approved-events': {
+      get: {
+        tags: ['Me'],
+        summary: 'Stend girişinə icazə verilən təsdiqlənmiş tədbirlər',
+        security: bearer,
+        responses: {
+          200: json('Təsdiqlənmiş tədbirlər', arrayOf('PublicEvent')),
+        },
       },
     },
     '/api/me/notifications': {
@@ -707,7 +763,6 @@ export const openApiDocument = {
             hall: { type: 'string' },
             proposedTime: { type: 'string' },
             location: { type: 'string', enum: ['my-stand', 'their-stand'] },
-            targetUserId: { type: 'string' },
           },
         }),
         responses: { 201: json('Göndərildi', ref('Notification')) },
@@ -753,7 +808,12 @@ export const openApiDocument = {
         summary: 'İştirakçı kataloqu',
         security: bearer,
         parameters: [
-          { name: 'eventId', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'eventId',
+            in: 'query',
+            required: true,
+            schema: { type: 'string' },
+          },
         ],
         responses: { 200: json('İştirakçılar', arrayOf('UserProfile')) },
       },
@@ -771,6 +831,30 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/company/event-options': {
+      get: {
+        tags: ['Company'],
+        summary: 'Cari şirkətin tədbir seçimləri',
+        description:
+          'Bearer tokenindən müəyyən edilən şirkətə aid tədbirlərin yalnız id və title sahələrini qaytarır.',
+        security: bearer,
+        responses: {
+          200: json('Tədbir seçimləri', {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['id', 'title'],
+              properties: {
+                id: { type: 'string' },
+                title: { type: 'string' },
+              },
+            },
+          }),
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+        },
+      },
+    },
     '/api/company/events': {
       get: {
         tags: ['Company'],
@@ -781,7 +865,8 @@ export const openApiDocument = {
       post: {
         tags: ['Company'],
         summary: 'Tədbir yarat',
-        description: 'Plan limiti və ödənişli bilet icazəsi serverdə yoxlanılır.',
+        description:
+          'Plan limiti və ödənişli bilet icazəsi serverdə yoxlanılır.',
         security: bearer,
         requestBody: body(ref('CompanyEvent')),
         responses: {
@@ -791,6 +876,16 @@ export const openApiDocument = {
       },
     },
     '/api/company/events/{id}': {
+      get: {
+        tags: ['Company'],
+        summary: 'Tədbir detalları (draft daxil, slug və ya id)',
+        security: bearer,
+        parameters: [pathId],
+        responses: {
+          200: json('Tədbir', ref('CompanyEvent')),
+          404: { $ref: '#/components/responses/NotFound' },
+        },
+      },
       put: {
         tags: ['Company'],
         summary: 'Tədbiri yenilə',
@@ -841,11 +936,22 @@ export const openApiDocument = {
         description: 'Dəstəkçi tokeni ilə də çağırıla bilər.',
         security: bearer,
         requestBody: body({
-          type: 'object',
-          properties: {
-            ticketId: { type: 'string' },
-            registrationId: { type: 'string' },
-          },
+          oneOf: [
+            {
+              type: 'object',
+              required: ['qrToken'],
+              properties: {
+                qrToken: { type: 'string', minLength: 1, maxLength: 512 },
+              },
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              required: ['registrationId'],
+              properties: { registrationId: { type: 'string' } },
+              additionalProperties: false,
+            },
+          ],
         }),
         responses: {
           200: json('Nəticə', {
@@ -853,11 +959,13 @@ export const openApiDocument = {
             properties: {
               result: {
                 type: 'string',
-                enum: ['success', 'already', 'invalid'],
+                enum: ['success'],
               },
               attendee: ref('Application'),
             },
           }),
+          404: json('QR qeydiyyatı tapılmadı', ref('Error')),
+          409: json('İstifadəçi artıq check-in olunub', ref('Error')),
         },
       },
     },
@@ -1007,12 +1115,25 @@ export const openApiDocument = {
     '/api/company/stands/publish': {
       post: {
         tags: ['Company'],
-        summary: 'Stend planını yayımla',
+        summary: 'Stend planını yadda saxla və yayımla',
         security: bearer,
         requestBody: body({
           type: 'object',
-          required: ['eventId'],
-          properties: { eventId: { type: 'string' } },
+          required: ['eventId', 'assignments'],
+          properties: {
+            eventId: { type: 'string' },
+            assignments: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['standId', 'participantId'],
+                properties: {
+                  standId: { type: 'string' },
+                  participantId: { type: 'string', nullable: true },
+                },
+              },
+            },
+          },
         }),
         responses: {
           200: json('Yayımlandı', {
@@ -1028,7 +1149,12 @@ export const openApiDocument = {
         summary: 'Təsdiqlənmiş iştirakçılar (stend təyinatı üçün)',
         security: bearer,
         parameters: [
-          { name: 'eventId', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'eventId',
+            in: 'query',
+            required: true,
+            schema: { type: 'string' },
+          },
         ],
         responses: { 200: json('İştirakçılar', arrayOf('Application')) },
       },
@@ -1143,6 +1269,18 @@ export const openApiDocument = {
         summary: 'Bütün tədbirlər',
         security: bearer,
         responses: { 200: json('Tədbirlər', arrayOf('CompanyEvent')) },
+      },
+    },
+    '/api/super-admin/events/{id}': {
+      get: {
+        tags: ['Super Admin'],
+        summary: 'İstənilən tədbirin detalları (draft daxil, slug və ya id)',
+        security: bearer,
+        parameters: [pathId],
+        responses: {
+          200: json('Tədbir', ref('CompanyEvent')),
+          404: { $ref: '#/components/responses/NotFound' },
+        },
       },
     },
     '/api/super-admin/participants': {

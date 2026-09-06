@@ -13,40 +13,37 @@ import { Link } from 'react-router-dom'
 import { QrCode } from '@/components/portal/QrCode'
 import { useBasePath } from '@/hooks/useBasePath'
 import { usePortal } from '@/hooks/usePortal'
-
-const schedule = [
-  {
-    time: '09:30',
-    title: 'Açılış və gələcəyin məhsulları',
-    speaker: 'Nigar Abbasova',
-    role: 'Product Lead, ATL Tech',
-    initials: 'NA',
-  },
-  {
-    time: '11:00',
-    title: 'React 19 ilə sürətli interfeyslər',
-    speaker: 'Orxan Məmmədov',
-    role: 'Frontend Architect',
-    initials: 'OM',
-  },
-  {
-    time: '13:30',
-    title: 'Dizayn sistemlərində davamlılıq',
-    speaker: 'Aysel Quliyeva',
-    role: 'Design Systems Lead',
-    initials: 'AQ',
-  },
-  {
-    time: '16:00',
-    title: 'İcma görüşləri və networking',
-    speaker: 'TƏMAS komandası',
-    role: 'Networking Hall',
-    initials: 'TƏ',
-  },
-]
+import { useAuth } from '@/hooks/useAuth'
+import { useApiResource } from '@/hooks/useApiResource'
+import { meApi } from '@/services/api'
 
 export function OverviewPanel() {
   const { role } = usePortal()
+  const { account } = useAuth()
+  const user = account?.type === 'user' ? account : null
+  const { data: registrations } = useApiResource(
+    (signal) => meApi.myEvents(signal),
+    [],
+    { enabled: Boolean(user) },
+  )
+  const eligibleRegistrations = registrations?.filter(
+    ({ registration }) => registration.ticketActive,
+  )
+  const activeRegistration =
+    eligibleRegistrations?.find(({ event }) => event.status === 'active') ??
+    eligibleRegistrations?.find(({ event }) => event.status === 'upcoming') ??
+    eligibleRegistrations?.[0]
+  const activeEvent = activeRegistration?.event
+  const schedule = (activeEvent?.agenda ?? []).map((item) => {
+    const speaker = activeEvent?.speakers.find(
+      (entry) => entry.name === item.speaker,
+    )
+    return {
+      ...item,
+      role: speaker?.role ?? '',
+      initials: speaker?.initials ?? '',
+    }
+  })
   const base = useBasePath()
   const reduceMotion = useReducedMotion()
   const isParticipant = role === 'participant'
@@ -77,45 +74,55 @@ export function OverviewPanel() {
               </span>
             </div>
             <p className="text-cyan text-xs font-semibold tracking-[0.12em] uppercase">
-              Baku Tech Week
+              {activeEvent?.organizer ?? 'TƏMAS'}
             </p>
             <h1 className="mt-2 max-w-[780px] text-[clamp(2rem,5vw,4.4rem)] leading-[1.02] font-semibold tracking-[-0.055em]">
-              Baku Tech Summit 2026
+              {activeEvent?.title ?? 'Tədbirlərinizə xoş gəlmisiniz'}
             </h1>
             <p className="mt-4 max-w-[60ch] text-sm leading-6 text-white/78 sm:text-base">
-              Məhsul, proqramlaşdırma və dizayn icmasının iki günlük görüşü.
-              Giriş kodunuz və günün proqramı artıq hazırdır.
+              {activeEvent?.shortDescription ??
+                'Yeni tədbirləri kataloqdan seçərək şəxsi proqramınızı yaradın.'}
             </p>
 
             <div className="mt-6 grid gap-3 text-sm sm:flex sm:flex-wrap sm:gap-x-6">
               <span className="flex items-center gap-2 text-white/88">
                 <CalendarBlank className="text-cyan" size={19} weight="fill" />
-                22-23 Avqust 2026
+                {activeEvent?.dateLabel ?? 'Tarix seçilməyib'}
               </span>
               <span className="flex items-center gap-2 text-white/88">
                 <MapPin className="text-cyan" size={19} weight="fill" />
-                Heydər Əliyev Mərkəzi, Bakı
+                {activeEvent?.venue ?? 'Məkan seçilməyib'}
               </span>
             </div>
           </div>
 
-          <div className="relative z-[1] flex items-center gap-4 rounded-2xl border border-white/18 bg-white/10 p-3.5 backdrop-blur-xl sm:w-fit sm:gap-5 sm:p-4 xl:flex-col xl:text-center">
-            <QrCode
-              value={`temas://check-in/baku-tech-summit-2026/${role}/emin-novruzov`}
-              label="Baku Tech Summit giriş QR kodu"
-              size={132}
-              className="shrink-0"
-            />
-            <div className="min-w-0 xl:max-w-[150px]">
-              <p className="font-semibold">Giriş QR kodu</p>
+          {activeRegistration ? (
+            <div className="relative z-[1] flex items-center gap-4 rounded-2xl border border-white/18 bg-white/10 p-3.5 backdrop-blur-xl sm:w-fit sm:gap-5 sm:p-4 xl:flex-col xl:text-center">
+              <QrCode
+                value={`temas://check-in/${activeEvent?.id}/${activeRegistration.registration.qrToken}`}
+                label={`${activeEvent?.title ?? 'Tədbir'} giriş QR kodu`}
+                size={132}
+                className="shrink-0"
+              />
+              <div className="min-w-0 xl:max-w-[150px]">
+                <p className="font-semibold">Giriş QR kodu</p>
+                <p className="mt-1 text-xs leading-5 text-white/68">
+                  Məkan girişində skan edin. Kod bu hesab üçün unikaldır.
+                </p>
+                <p className="text-cyan mt-2 font-mono text-[10px] tracking-[0.12em]">
+                  {activeRegistration.registration.ticketCode}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="relative z-[1] max-w-60 rounded-2xl border border-white/18 bg-white/10 p-5 text-center backdrop-blur-xl">
+              <ShieldCheck className="text-cyan mx-auto" size={32} />
+              <p className="mt-3 font-semibold">Aktiv bilet yoxdur</p>
               <p className="mt-1 text-xs leading-5 text-white/68">
-                Məkan girişində skan edin. Kod bu hesab üçün unikaldır.
-              </p>
-              <p className="text-cyan mt-2 font-mono text-[10px] tracking-[0.12em]">
-                BT26-EMN-0842
+                İştirakçı bileti müraciət təsdiqlənəndən sonra görünəcək.
               </p>
             </div>
-          </div>
+          )}
         </div>
       </motion.section>
 
@@ -198,7 +205,7 @@ export function OverviewPanel() {
           </div>
           <span className="text-muted flex items-center gap-2 text-xs font-medium">
             <Clock size={16} />
-            22 Avqust, əsas səhnə
+            {activeEvent?.dateLabel ?? 'Aktiv tədbir yoxdur'}
           </span>
         </div>
 

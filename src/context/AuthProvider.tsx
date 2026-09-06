@@ -9,7 +9,7 @@ import { AuthContext } from '@/context/AuthContext'
 import {
   ApiError,
   authApi,
-  getToken,
+  onSessionExpired,
   setToken,
   type Account,
   type RegisterPayload,
@@ -17,19 +17,16 @@ import {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null)
-  const [loading, setLoading] = useState(Boolean(getToken()))
+  const [loading, setLoading] = useState(true)
+  const [isInitializing, setIsInitializing] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
-    if (!getToken()) {
-      setAccount(null)
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
     try {
-      setAccount(await authApi.me())
+      const session = await authApi.restore()
+      setToken(session.token)
+      setAccount(session.account)
     } catch {
       setToken(null)
       setAccount(null)
@@ -39,8 +36,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    let active = true
+    void authApi
+      .restore()
+      .then((session) => {
+        if (!active) return
+        setToken(session.token)
+        setAccount(session.account)
+      })
+      .catch(() => {
+        if (!active) return
+        setToken(null)
+        setAccount(null)
+      })
+      .finally(() => {
+        if (!active) return
+        setIsInitializing(false)
+        setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    return onSessionExpired(() => {
+      setToken(null)
+      setAccount(null)
+      setLoading(false)
+      setIsInitializing(false)
+    })
+  }, [])
 
   const handle = useCallback(
     async (action: () => Promise<{ token: string; account: Account }>) => {
@@ -92,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(() => {
+    void authApi.logout().catch(() => undefined)
     setToken(null)
     setAccount(null)
     setError(null)
@@ -101,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       account,
       loading,
+      isInitializing,
       error,
       login,
       register,
@@ -113,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       account,
       loading,
+      isInitializing,
       error,
       login,
       register,

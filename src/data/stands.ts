@@ -5,7 +5,7 @@ export type StandHall = string
 
 export interface StandRecord {
   id: string
-  standId?: string
+  standId: string
   eventId: string
   company: string
   initials: string

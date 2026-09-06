@@ -1,4 +1,5 @@
 import type { FormErrors } from '@/hooks/useAuthForm'
+import { professionalRoles } from '@/data/professionalRoles'
 
 export interface RegisterValues extends Record<string, string> {
   nameSurname: string
@@ -68,7 +69,9 @@ export function validateRegister(values: RegisterValues) {
     }
   })
 
-  if (!values.role) errors.role = 'İxtisas rolunuzu seçin.'
+  if (!professionalRoles.some((role) => role === values.role)) {
+    errors.role = 'İxtisas rolunuzu seçin.'
+  }
   if (values.bio.trim().length < 20) {
     errors.bio = 'Özünüz haqqında ən az 20 simvol yazın.'
   }

@@ -7,8 +7,24 @@ import path from 'node:path'
 import swaggerUi from 'swagger-ui-express'
 import { env, isProduction } from './config/env'
 import { openApiDocument } from './docs/openapi'
+import { forbidden } from './lib/http-error'
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware'
 import { apiRouter } from './routes'
+
+const corsSettings: cors.CorsOptions = {
+  credentials: true,
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id'],
+}
+
+function isSameHostOrigin(origin: string, host: string | undefined) {
+  if (!host) return false
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase()
+  } catch {
+    return false
+  }
+}
 
 export function createApp() {
   const app = express()
@@ -20,15 +36,24 @@ export function createApp() {
   app.use(morgan(isProduction ? 'tiny' : 'dev'))
 
   app.use(
-    cors({
-      origin(origin, callback) {
-        // Same-origin requests and server-to-server calls have no Origin header.
-        if (!origin) return callback(null, true)
-        if (env.corsOrigins.includes('*')) return callback(null, true)
-        if (env.corsOrigins.includes(origin)) return callback(null, true)
-        callback(new Error(`Origin ${origin} icazəli deyil.`))
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const origin = req.headers.origin
+      const isAllowed =
+        !origin ||
+        isSameHostOrigin(origin, req.headers.host) ||
+        env.corsOrigins.includes('*') ||
+        env.corsOrigins.includes(origin)
+
+      if (!isAllowed) {
+        return callback(forbidden(`Origin ${origin} icazəli deyil.`))
+      }
+
+      callback(null, {
+        ...corsSettings,
+        // Echo an allowed browser origin; requests without Origin need no
+        // CORS response header.
+        origin: origin ?? false,
+      })
     }),
   )
 

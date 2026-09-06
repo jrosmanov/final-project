@@ -19,6 +19,14 @@ export const assignStandSchema = z.object({
 
 export const publishStandsSchema = z.object({
   eventId: z.string().trim().min(1),
+  assignments: z
+    .array(
+      z.object({
+        standId: z.string().trim().min(1),
+        participantId: z.string().trim().min(1).nullable(),
+      }),
+    )
+    .max(1000),
 })
 
 export type HallInput = z.infer<typeof hallSchema>

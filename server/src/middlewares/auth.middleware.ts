@@ -11,6 +11,7 @@ export interface TokenPayload {
   sub: string
   type: AccountType
   companyId?: string
+  tokenUse?: 'access' | 'refresh'
 }
 
 declare global {
@@ -31,9 +32,35 @@ export function verifyPassword(password: string, hash: string) {
 }
 
 export function signToken(payload: TokenPayload) {
-  return jwt.sign(payload, env.jwtSecret, {
-    expiresIn: env.jwtExpiresIn,
-  } as jwt.SignOptions)
+  const { sub, type, companyId } = payload
+  return jwt.sign(
+    { sub, type, companyId, tokenUse: 'access' },
+    env.jwtSecret,
+    { expiresIn: env.jwtExpiresIn } as jwt.SignOptions,
+  )
+}
+
+export function signRefreshToken(payload: TokenPayload) {
+  const { sub, type, companyId } = payload
+  return jwt.sign(
+    { sub, type, companyId, tokenUse: 'refresh' },
+    env.jwtRefreshSecret,
+    { expiresIn: env.jwtRefreshExpiresIn } as jwt.SignOptions,
+  )
+}
+
+export function verifyRefreshToken(token: string): TokenPayload {
+  let payload: TokenPayload
+  try {
+    payload = jwt.verify(token, env.jwtRefreshSecret) as TokenPayload
+  } catch {
+    throw unauthorized('Yeniləmə sessiyası bitib. Yenidən daxil olun.')
+  }
+
+  if (payload.tokenUse !== 'refresh') {
+    throw unauthorized('Yeniləmə sessiyası etibarsızdır.')
+  }
+  return payload
 }
 
 function readToken(req: Request): string | null {
@@ -47,7 +74,8 @@ export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   const token = readToken(req)
   if (!token) return next()
   try {
-    req.auth = jwt.verify(token, env.jwtSecret) as TokenPayload
+    const payload = jwt.verify(token, env.jwtSecret) as TokenPayload
+    if (!payload.tokenUse || payload.tokenUse === 'access') req.auth = payload
   } catch {
     // Ignore invalid tokens on public routes.
   }
@@ -64,6 +92,11 @@ export function requireAuth(...types: AccountType[]) {
       payload = jwt.verify(token, env.jwtSecret) as TokenPayload
     } catch {
       return next(unauthorized('Sessiya bitib. Yenidən daxil olun.'))
+    }
+
+    // `tokenUse` is optional only for access tokens issued by older builds.
+    if (payload.tokenUse && payload.tokenUse !== 'access') {
+      return next(unauthorized('Giriş tokeni etibarsızdır.'))
     }
 
     if (types.length && !types.includes(payload.type)) {
@@ -85,12 +118,16 @@ export async function currentUser(req: Request) {
 export async function currentCompany(req: Request) {
   if (!req.auth) throw unauthorized()
   const companyId =
-    req.auth.type === 'company' ? req.auth.sub : req.auth.companyId
+    req.auth.type === 'company'
+      ? req.auth.sub
+      : req.auth.type === 'super-admin'
+        ? String(req.headers['x-company-id'] ?? '')
+        : req.auth.companyId
   if (!companyId) throw unauthorized()
 
   const company = await prisma.company.findUnique({ where: { id: companyId } })
   if (!company) throw unauthorized('Təşkilatçı hesabı tapılmadı.')
-  if (company.status === 'suspended') {
+  if (company.status === 'suspended' && req.auth.type !== 'super-admin') {
     throw forbidden('Hesab dayandırılıb. Super admin ilə əlaqə saxlayın.')
   }
   return company

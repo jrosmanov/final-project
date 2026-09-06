@@ -11,7 +11,7 @@ import {
   UserCircle,
   XCircle,
 } from '@phosphor-icons/react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type {
   MeetingLocationPreference,
   MeetingPortalNotification,
@@ -46,9 +46,13 @@ export function NotificationsPanel() {
     respondToMeetingRequest,
     markAllNotificationsRead,
   } = usePortal()
+  const markedReadOnEntry = useRef(false)
 
   useEffect(() => {
-    if (modules.notifications) markAllNotificationsRead()
+    if (modules.notifications && !markedReadOnEntry.current) {
+      markedReadOnEntry.current = true
+      markAllNotificationsRead()
+    }
   }, [markAllNotificationsRead, modules.notifications])
 
   const summary = useMemo(() => {

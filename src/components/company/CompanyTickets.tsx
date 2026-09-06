@@ -18,6 +18,7 @@ import {
 } from '@phosphor-icons/react'
 import {
   useDeferredValue,
+  useEffect,
   useMemo,
   useReducer,
   useState,
@@ -26,6 +27,7 @@ import {
 } from 'react'
 import { CompanyModal } from '@/components/company/CompanyModal'
 import type {
+  CompanyEventOption,
   CompanyEventRecord,
   TicketHolder,
   TicketTier,
@@ -33,6 +35,7 @@ import type {
 } from '@/context/CompanyPortalContext'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { ApiError } from '@/services/api'
 import { generateTicketPdf } from '@/utils/ticketPdf'
 
 interface TierDraft {
@@ -170,6 +173,7 @@ export function CompanyTickets() {
     updateTicketTier,
     addTicketHolder,
     markTicketDelivered,
+    loadEventOptions,
   } = useCompanyPortal()
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
@@ -177,6 +181,11 @@ export function CompanyTickets() {
   const [tierFilter, setTierFilter] = useState('all')
   const [tierModalOpen, setTierModalOpen] = useState(false)
   const [ticketModalOpen, setTicketModalOpen] = useState(false)
+  const [ticketEventOptions, setTicketEventOptions] = useState<
+    CompanyEventOption[]
+  >([])
+  const [ticketEventsLoading, setTicketEventsLoading] = useState(false)
+  const [ticketEventsError, setTicketEventsError] = useState('')
   const [editingTier, setEditingTier] = useState<TicketTier | null>(null)
   const [ticketEventId, setTicketEventId] = useState('')
   const [ticketTierId, setTicketTierId] = useState('')
@@ -187,6 +196,39 @@ export function CompanyTickets() {
   const [isGenerating, startTicketTransition] = useTransition()
   useDocumentTitle('Biletlər | Şirkət paneli')
 
+  useEffect(() => {
+    if (!ticketModalOpen) return
+
+    const controller = new AbortController()
+
+    void loadEventOptions(controller.signal)
+      .then((options) => {
+        if (controller.signal.aborted) return
+        setTicketEventOptions(options)
+        setTicketEventId((current) =>
+          options.some((event) => event.id === current)
+            ? current
+            : (options[0]?.id ?? ''),
+        )
+      })
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === 'AbortError') {
+          return
+        }
+        const message =
+          caught instanceof ApiError
+            ? caught.message
+            : 'Tədbirləri yükləmək mümkün olmadı.'
+        setTicketEventsError(message)
+        setToast({ tone: 'error', message })
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTicketEventsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [ticketModalOpen, loadEventOptions])
+
   const eventById = useMemo(
     () => new Map(events.map((event) => [event.id, event])),
     [events],
@@ -195,7 +237,6 @@ export function CompanyTickets() {
     () => new Map(ticketTiers.map((tier) => [tier.id, tier])),
     [ticketTiers],
   )
-  const selectableEvents = events.filter((event) => event.status !== 'draft')
   const selectedEvent =
     selectedEventId === 'all' ? undefined : eventById.get(selectedEventId)
   const visibleTiers = ticketTiers.filter(
@@ -246,12 +287,10 @@ export function CompanyTickets() {
   }
 
   function openNewTicket() {
-    const initialEventId =
-      selectedEventId !== 'all' &&
-      selectableEvents.some((event) => event.id === selectedEventId)
-        ? selectedEventId
-        : (selectableEvents[0]?.id ?? '')
-    setTicketEventId(initialEventId)
+    setTicketEventOptions([])
+    setTicketEventsLoading(true)
+    setTicketEventsError('')
+    setTicketEventId(selectedEventId === 'all' ? '' : selectedEventId)
     setTicketTierId('')
     setTicketModalOpen(true)
   }
@@ -314,16 +353,24 @@ export function CompanyTickets() {
     const tierId = tierValue
     const eventRecord = eventById.get(eventValue)
     const tier = tierById.get(tierId)
-    if (!tier || !eventRecord || tier.eventId !== eventRecord.id) return
+    if (!tier || !eventRecord || tier.eventId !== eventRecord.id) {
+      setToast({
+        tone: 'error',
+        message: 'Tədbir və ya bilet növü etibarsızdır. Yenidən seçin.',
+      })
+      return
+    }
 
     startTicketTransition(async () => {
-      const holder = await addTicketHolder({
-        eventId: eventRecord.id,
-        name,
-        email,
-        tierId,
-      })
+      let ticketCreated = false
       try {
+        const holder = await addTicketHolder({
+          eventId: eventRecord.id,
+          name,
+          email,
+          tierId,
+        })
+        ticketCreated = true
         await generateTicketPdf(holder, tier, eventRecord)
         await new Promise((resolve) => window.setTimeout(resolve, 650))
         await markTicketDelivered(holder.id)
@@ -333,11 +380,14 @@ export function CompanyTickets() {
           tone: 'success',
           message: `PDF endirildi və ${email} ünvanına göndərildi.`,
         })
-      } catch {
+      } catch (caught) {
         setToast({
           tone: 'error',
-          message:
-            'Bilet yaradıldı, lakin PDF ixracı tamamlanmadı. Yenidən cəhd edin.',
+          message: ticketCreated
+            ? 'Bilet yaradıldı, lakin PDF ixracı tamamlanmadı. Yenidən cəhd edin.'
+            : caught instanceof ApiError
+              ? caught.message
+              : 'Bileti yaratmaq mümkün olmadı. Yenidən cəhd edin.',
         })
       }
     })
@@ -963,22 +1013,41 @@ export function CompanyTickets() {
             <select
               required
               name="eventId"
+              disabled={
+                ticketEventsLoading ||
+                Boolean(ticketEventsError) ||
+                ticketEventOptions.length === 0
+              }
               value={ticketEventId}
               onChange={(event) => {
                 setTicketEventId(event.target.value)
                 setTicketTierId('')
               }}
-              className={`${inputClass} cursor-pointer`}
+              className={`${inputClass} cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
             >
               <option value="" disabled>
-                Tədbir və ya yarışı seçin
+                {ticketEventsLoading
+                  ? 'Tədbirlər yüklənir...'
+                  : ticketEventsError
+                    ? 'Tədbirləri yükləmək mümkün olmadı'
+                    : ticketEventOptions.length === 0
+                      ? 'Tədbir tapılmadı'
+                      : 'Tədbir və ya yarışı seçin'}
               </option>
-              {selectableEvents.map((event) => (
+              {ticketEventOptions.map((event) => (
                 <option key={event.id} value={event.id}>
                   {event.title}
                 </option>
               ))}
             </select>
+            {ticketEventsError ? (
+              <span
+                role="alert"
+                className="mt-2 block text-[9px] font-semibold text-[#b42318]"
+              >
+                {ticketEventsError}
+              </span>
+            ) : null}
           </label>
           <label>
             <span className="text-ink mb-2 block text-[10px] font-semibold">
@@ -1033,7 +1102,13 @@ export function CompanyTickets() {
           </label>
           <button
             type="submit"
-            disabled={isGenerating || activeTicketTiers.length === 0}
+            disabled={
+              isGenerating ||
+              ticketEventsLoading ||
+              Boolean(ticketEventsError) ||
+              !ticketEventId ||
+              activeTicketTiers.length === 0
+            }
             className="from-deep to-accent flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-4 text-xs font-bold text-white shadow-[0_12px_32px_rgba(0,56,161,0.23)] transition-opacity disabled:cursor-not-allowed disabled:opacity-55"
           >
             {isGenerating ? (

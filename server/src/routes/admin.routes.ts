@@ -32,6 +32,7 @@ adminRouter.put(
 )
 
 adminRouter.get('/events', asyncHandler(adminController.listEvents))
+adminRouter.get('/events/:id', asyncHandler(adminController.getEvent))
 adminRouter.get('/participants', asyncHandler(adminController.listParticipants))
 adminRouter.get('/users', asyncHandler(adminController.listUsers))
 adminRouter.delete('/users/:id', asyncHandler(adminController.deleteUser))

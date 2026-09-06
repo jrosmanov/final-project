@@ -6,10 +6,14 @@ import { requireAuth } from '../middlewares/auth.middleware'
 /** Organiser panel. Supporter tokens are accepted for check-in only. */
 export const companyRouter = Router()
 
-companyRouter.use(requireAuth('company', 'supporter'))
+companyRouter.use(requireAuth('company', 'supporter', 'super-admin'))
 
 companyRouter.get('/overview', asyncHandler(companyController.getOverview))
 companyRouter.get('/analytics', asyncHandler(companyController.getAnalytics))
+companyRouter.get(
+  '/event-options',
+  asyncHandler(companyController.listEventOptions),
+)
 
 companyRouter
   .route('/events')
@@ -18,6 +22,7 @@ companyRouter
 
 companyRouter
   .route('/events/:id')
+  .get(asyncHandler(companyController.getEvent))
   .put(asyncHandler(companyController.updateEvent))
   .delete(asyncHandler(companyController.deleteEvent))
 

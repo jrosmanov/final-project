@@ -1,9 +1,15 @@
 import { z } from 'zod'
+import {
+  legacyProfessionalRoleSchema,
+  professionalRoleSchema,
+} from '../domain/professional-role'
 
 export const profileUpdateSchema = z.object({
   name: z.string().trim().min(3).optional(),
   age: z.coerce.number().int().min(16).max(100).optional(),
-  role: z.string().trim().optional(),
+  role: z
+    .union([professionalRoleSchema, legacyProfessionalRoleSchema])
+    .optional(),
   bio: z.string().trim().optional(),
   company: z.string().trim().optional(),
   location: z.string().trim().optional(),
@@ -13,12 +19,35 @@ export const profileUpdateSchema = z.object({
   facebook: z.string().trim().optional(),
 })
 
-export const createRegistrationSchema = z.object({
-  eventId: z.string().trim().min(1),
-  registrationType: z.enum(['guest', 'participant']),
-  company: z.string().trim().optional().default(''),
-  jobRole: z.string().trim().optional().default(''),
-})
+export const createRegistrationSchema = z
+  .object({
+    eventId: z.string().trim().min(1),
+    ticketTypeId: z.string().trim().min(1),
+    registrationType: z.enum(['guest', 'participant']),
+    email: z
+      .string()
+      .trim()
+      .max(191)
+      .email('Düzgün e-poçt ünvanı daxil edin.')
+      .toLowerCase(),
+    company: z.string().trim().optional().default(''),
+    jobRole: z
+      .union([professionalRoleSchema, z.literal('')])
+      .optional()
+      .default(''),
+    paymentToken: z
+      .enum(['demo_payment_approved', 'demo_payment_declined'])
+      .optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.registrationType === 'participant' && !input.jobRole) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jobRole'],
+        message: 'İştirakçı üçün ixtisas rolu tələb olunur.',
+      })
+    }
+  })
 
 export const reviewApplicationSchema = z.object({
   status: z.enum(['approved', 'declined']),
@@ -30,7 +59,6 @@ export const meetingSchema = z.object({
   hall: z.string().trim().optional().default(''),
   proposedTime: z.string().trim().min(1),
   location: z.enum(['my-stand', 'their-stand']),
-  targetUserId: z.string().trim().optional(),
 })
 
 export const meetingResponseSchema = z.object({

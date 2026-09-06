@@ -11,9 +11,24 @@ import {
 import { motion, useReducedMotion } from 'motion/react'
 import { QrCode } from '@/components/portal/QrCode'
 import { usePortal } from '@/hooks/usePortal'
+import { useAuth } from '@/hooks/useAuth'
+import { useApiResource } from '@/hooks/useApiResource'
+import { meApi } from '@/services/api'
 
 export function NetworkingBadge() {
   const { role } = usePortal()
+  const { account } = useAuth()
+  const user = account?.type === 'user' ? account : null
+  const { data: registrations } = useApiResource(
+    (signal) => meApi.myEvents(signal),
+    [],
+    { enabled: Boolean(user) },
+  )
+  const currentRegistration =
+    registrations?.find(
+      ({ event, registration }) =>
+        event.status === 'active' && registration.ticketActive,
+    ) ?? registrations?.find(({ registration }) => registration.ticketActive)
   const reduceMotion = useReducedMotion()
   const badgeRole = role === 'participant' ? 'PARTICIPANT' : 'GUEST'
   const badgeRoleLabel = role === 'participant' ? 'İştirakçı' : 'Qonaq'
@@ -47,10 +62,13 @@ export function NetworkingBadge() {
                 <div>
                   <div className="text-cyan flex items-center gap-2 text-xs font-semibold">
                     <Sparkle size={17} weight="fill" />
-                    BAKU TECH SUMMIT 2026
+                    {currentRegistration?.event.title.toUpperCase() ??
+                      'TƏMAS NETWORKING'}
                   </div>
                   <p className="mt-2 font-mono text-[10px] tracking-[0.14em] text-white/62">
-                    {badgeRole} / BT26-0842
+                    {badgeRole} /{' '}
+                    {currentRegistration?.registration.ticketCode ??
+                      'Bilet yoxdur'}
                   </p>
                 </div>
                 <span className="border-cyan/45 bg-cyan/12 text-cyan inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold">
@@ -62,22 +80,22 @@ export function NetworkingBadge() {
               <div className="grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end">
                 <div>
                   <div className="mb-5 grid size-16 place-items-center rounded-2xl border border-white/18 bg-white/12 text-xl font-bold backdrop-blur-lg">
-                    EN
+                    {user?.initials}
                   </div>
                   <h2 className="text-3xl font-semibold tracking-[-0.045em] sm:text-5xl">
-                    Emin Novruzov
+                    {user?.name}
                   </h2>
                   <p className="text-cyan mt-2 text-base font-medium sm:text-lg">
-                    Frontend Developer
+                    {user?.role}
                   </p>
                   <p className="mt-3 flex items-center gap-2 text-xs text-white/68">
                     <MapPin size={16} weight="fill" />
-                    Bakı, Azərbaycan
+                    {user?.location}
                   </p>
                 </div>
                 <QrCode
-                  value="https://temas.az/p/emin-novruzov?event=baku-tech-summit-2026"
-                  label="Emin Novruzov sosial profil QR kodu"
+                  value={`${window.location.origin}/users/${encodeURIComponent(user?.username ?? '')}`}
+                  label={`${user?.name ?? 'İstifadəçi'} sosial profil QR kodu`}
                   size={148}
                   className="shrink-0"
                 />
@@ -101,26 +119,30 @@ export function NetworkingBadge() {
           </p>
 
           <div className="mt-5 space-y-2">
-            <a
-              href="https://linkedin.com"
-              target="_blank"
-              rel="noreferrer"
-              className="border-line/35 text-muted hover:border-accent hover:text-ink flex min-h-12 items-center gap-3 rounded-xl border px-3.5 text-sm font-medium transition-colors"
-            >
-              <LinkedinLogo size={20} weight="fill" />
-              linkedin.com/in/eminnovruzov
-              <ArrowRight className="ml-auto" size={17} />
-            </a>
-            <a
-              href="https://github.com"
-              target="_blank"
-              rel="noreferrer"
-              className="border-line/35 text-muted hover:border-accent hover:text-ink flex min-h-12 items-center gap-3 rounded-xl border px-3.5 text-sm font-medium transition-colors"
-            >
-              <GithubLogo size={20} weight="fill" />
-              github.com/eminnovruzov
-              <ArrowRight className="ml-auto" size={17} />
-            </a>
+            {user?.socials.linkedin ? (
+              <a
+                href={user.socials.linkedin}
+                target="_blank"
+                rel="noreferrer"
+                className="border-line/35 text-muted hover:border-accent hover:text-ink flex min-h-12 items-center gap-3 rounded-xl border px-3.5 text-sm font-medium transition-colors"
+              >
+                <LinkedinLogo size={20} weight="fill" />
+                LinkedIn profilini aç
+                <ArrowRight className="ml-auto" size={17} />
+              </a>
+            ) : null}
+            {user?.socials.github ? (
+              <a
+                href={user.socials.github}
+                target="_blank"
+                rel="noreferrer"
+                className="border-line/35 text-muted hover:border-accent hover:text-ink flex min-h-12 items-center gap-3 rounded-xl border px-3.5 text-sm font-medium transition-colors"
+              >
+                <GithubLogo size={20} weight="fill" />
+                GitHub profilini aç
+                <ArrowRight className="ml-auto" size={17} />
+              </a>
+            ) : null}
           </div>
         </section>
 

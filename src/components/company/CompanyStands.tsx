@@ -2,7 +2,6 @@ import {
   Buildings,
   CheckCircle,
   GridFour,
-  LockKey,
   MapPin,
   NotePencil,
   PaperPlaneTilt,
@@ -13,13 +12,7 @@ import {
   UsersThree,
   XCircle,
 } from '@phosphor-icons/react'
-import {
-  useMemo,
-  useReducer,
-  useState,
-  useTransition,
-  type FormEvent,
-} from 'react'
+import { useMemo, useReducer, useState, type FormEvent } from 'react'
 import { CompanyModal } from '@/components/company/CompanyModal'
 import type {
   CompanyApplication,
@@ -30,7 +23,9 @@ import type {
   ExhibitionHallInput,
 } from '@/context/CompanyPortalContext'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
+import { useApiResource } from '@/hooks/useApiResource'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { ApiError } from '@/services/api'
 
 const zones: EventCategory[] = [
   'Texnologiya',
@@ -41,6 +36,87 @@ const zones: EventCategory[] = [
 
 const inputClass =
   'border-line/45 bg-canvas/45 text-ink placeholder:text-muted/55 focus:border-accent focus:ring-accent/15 min-h-11 w-full rounded-xl border px-3.5 text-xs outline-none transition focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60'
+
+const emptyApplications: CompanyApplication[] = []
+
+type StandAssignmentMap = Record<string, string | null>
+
+interface StoredStandMapDraft {
+  assignments: { standId: string; participantId: string | null }[]
+  updatedAt: string
+}
+
+function standMapDraftKey(eventId: string) {
+  return `stand-map-draft-${eventId}`
+}
+
+function assignmentsFromStands(stands: CompanyStand[]): StandAssignmentMap {
+  return Object.fromEntries(
+    stands.map((stand) => [stand.id, stand.participantId]),
+  )
+}
+
+function readStandMapDraft(
+  eventId: string,
+  serverAssignments: StandAssignmentMap,
+): StandAssignmentMap {
+  if (!eventId || typeof window === 'undefined') return serverAssignments
+
+  try {
+    const value = JSON.parse(
+      window.localStorage.getItem(standMapDraftKey(eventId)) ?? 'null',
+    ) as Partial<StoredStandMapDraft> | null
+    if (!Array.isArray(value?.assignments)) return serverAssignments
+
+    const restored = { ...serverAssignments }
+    for (const assignment of value.assignments) {
+      if (
+        assignment &&
+        typeof assignment.standId === 'string' &&
+        Object.hasOwn(restored, assignment.standId) &&
+        (typeof assignment.participantId === 'string' ||
+          assignment.participantId === null)
+      ) {
+        restored[assignment.standId] = assignment.participantId
+      }
+    }
+    return restored
+  } catch {
+    return serverAssignments
+  }
+}
+
+function writeStandMapDraft(eventId: string, assignments: StandAssignmentMap) {
+  if (!eventId || typeof window === 'undefined') return
+  const draft: StoredStandMapDraft = {
+    assignments: Object.entries(assignments).map(
+      ([standId, participantId]) => ({ standId, participantId }),
+    ),
+    updatedAt: new Date().toISOString(),
+  }
+  window.localStorage.setItem(standMapDraftKey(eventId), JSON.stringify(draft))
+}
+
+function assignmentsEqual(left: StandAssignmentMap, right: StandAssignmentMap) {
+  const standIds = new Set([...Object.keys(left), ...Object.keys(right)])
+  return [...standIds].every(
+    (standId) => (left[standId] ?? null) === (right[standId] ?? null),
+  )
+}
+
+function keepEligibleAssignments(
+  assignments: StandAssignmentMap,
+  eligibleParticipantIds: Set<string>,
+) {
+  return Object.fromEntries(
+    Object.entries(assignments).map(([standId, participantId]) => [
+      standId,
+      participantId && eligibleParticipantIds.has(participantId)
+        ? participantId
+        : null,
+    ]),
+  )
+}
 
 const statusStyles: Record<
   CompanyStandStatus,
@@ -157,19 +233,20 @@ function ParticipantSummary({
 export function CompanyStands() {
   const {
     events,
-    applications,
     exhibitionHalls,
     companyStands,
-    publishedStandEventIds,
     addExhibitionHall,
     updateExhibitionHall,
     addCompanyStand,
-    assignParticipantToStand,
     publishStandLayout,
+    loadApprovedParticipants,
   } = useCompanyPortal()
   const initialEventId =
     events.find((event) => event.status === 'live')?.id ?? events[0]?.id ?? ''
-  const [selectedEventId, setSelectedEventId] = useState(initialEventId)
+  const [requestedEventId, setSelectedEventId] = useState(initialEventId)
+  const selectedEventId = events.some((event) => event.id === requestedEventId)
+    ? requestedEventId
+    : initialEventId
   const [selectedHallId, setSelectedHallId] = useState('all')
   const [hallModalOpen, setHallModalOpen] = useState(false)
   const [standModalOpen, setStandModalOpen] = useState(false)
@@ -178,28 +255,76 @@ export function CompanyStands() {
     null,
   )
   const [selectedParticipantId, setSelectedParticipantId] = useState('')
+  const [assignmentError, setAssignmentError] = useState('')
   const [formError, setFormError] = useState('')
+  const [publishError, setPublishError] = useState('')
   const [toast, setToast] = useState('')
+  const [draftAssignmentsByEvent, setDraftAssignmentsByEvent] = useState<
+    Record<string, StandAssignmentMap>
+  >({})
+  const [lastSavedAssignmentsByEvent, setLastSavedAssignmentsByEvent] =
+    useState<Record<string, StandAssignmentMap>>({})
+  const [isPublishing, setIsPublishing] = useState(false)
   const [config, dispatchConfig] = useReducer(configReducer, initialConfig)
-  const [isPublishing, startPublishing] = useTransition()
   useDocumentTitle('Stendlər | Şirkət paneli')
 
   const selectedEvent = events.find((event) => event.id === selectedEventId)
+  const {
+    data: loadedParticipants,
+    loading: participantsLoading,
+    error: participantsError,
+    reload: reloadParticipants,
+  } = useApiResource(
+    (signal) => loadApprovedParticipants(selectedEventId, signal),
+    [selectedEventId],
+    { enabled: Boolean(selectedEventId) },
+  )
+  const approvedParticipants = loadedParticipants ?? emptyApplications
   const eventHalls = exhibitionHalls.filter(
     (hall) => hall.eventId === selectedEventId,
   )
-  const eventStands = companyStands.filter(
-    (stand) => stand.eventId === selectedEventId,
+  const serverEventStands = useMemo(
+    () => companyStands.filter((stand) => stand.eventId === selectedEventId),
+    [companyStands, selectedEventId],
   )
+  const serverAssignments = useMemo(
+    () => assignmentsFromStands(serverEventStands),
+    [serverEventStands],
+  )
+  const restoredAssignments = useMemo(
+    () => readStandMapDraft(selectedEventId, serverAssignments),
+    [selectedEventId, serverAssignments],
+  )
+  const rawDraftAssignments =
+    draftAssignmentsByEvent[selectedEventId] ?? restoredAssignments
+  const eligibleParticipantIds = new Set(
+    approvedParticipants.map((participant) => participant.userId),
+  )
+  const draftAssignments = loadedParticipants
+    ? keepEligibleAssignments(rawDraftAssignments, eligibleParticipantIds)
+    : rawDraftAssignments
+  const lastSavedAssignments =
+    lastSavedAssignmentsByEvent[selectedEventId] ??
+    (loadedParticipants
+      ? keepEligibleAssignments(serverAssignments, eligibleParticipantIds)
+      : serverAssignments)
+  const isDirty = !assignmentsEqual(draftAssignments, lastSavedAssignments)
+  const eventStands = serverEventStands.map((stand) => {
+    const participantId = draftAssignments[stand.id] ?? null
+    const matchesServer = participantId === stand.participantId
+    return {
+      ...stand,
+      participantId,
+      status: participantId
+        ? matchesServer && stand.status === 'published'
+          ? ('published' as const)
+          : ('assigned' as const)
+        : ('empty' as const),
+    }
+  })
   const visibleStands = eventStands.filter(
     (stand) => selectedHallId === 'all' || stand.hallId === selectedHallId,
   )
-  const approvedParticipants = applications.filter(
-    (application) =>
-      application.status === 'approved' &&
-      application.event === selectedEvent?.title,
-  )
-  const isPublished = publishedStandEventIds.includes(selectedEventId)
   const assignedCount = eventStands.filter(
     (stand) => stand.participantId,
   ).length
@@ -213,20 +338,33 @@ export function CompanyStands() {
   )
   const participantById = useMemo(
     () =>
-      new Map(applications.map((participant) => [participant.id, participant])),
-    [applications],
-  )
-  const assignedStandByParticipant = useMemo(
-    () =>
       new Map(
-        companyStands
-          .filter((stand) => stand.eventId === selectedEventId)
-          .flatMap((stand) =>
-            stand.participantId ? [[stand.participantId, stand.number]] : [],
-          ),
+        approvedParticipants.map((participant) => [
+          participant.userId,
+          participant,
+        ]),
       ),
-    [companyStands, selectedEventId],
+    [approvedParticipants],
   )
+  const assignedStandByParticipant = new Map(
+    eventStands.flatMap((stand) =>
+      stand.participantId ? [[stand.participantId, stand.number]] : [],
+    ),
+  )
+
+  function updateAssignmentDraft(nextAssignments: StandAssignmentMap) {
+    setDraftAssignmentsByEvent((current) => ({
+      ...current,
+      [selectedEventId]: nextAssignments,
+    }))
+    setPublishError('')
+
+    if (assignmentsEqual(nextAssignments, lastSavedAssignments)) {
+      window.localStorage.removeItem(standMapDraftKey(selectedEventId))
+    } else {
+      writeStandMapDraft(selectedEventId, nextAssignments)
+    }
+  }
 
   function openNewHall() {
     setEditingHall(null)
@@ -295,32 +433,81 @@ export function CompanyStands() {
   }
 
   function openAssignment(stand: CompanyStand) {
+    setAssignmentError('')
     setAssignmentStand(stand)
-    setSelectedParticipantId(stand.participantId ?? '')
+    setSelectedParticipantId(draftAssignments[stand.id] ?? '')
+    reloadParticipants()
   }
 
-  async function saveAssignment() {
+  function saveAssignment() {
     if (!assignmentStand || !selectedParticipantId) return
-    await assignParticipantToStand(assignmentStand.id, selectedParticipantId)
+    setAssignmentError('')
+    const nextAssignments = { ...draftAssignments }
+    for (const standId of Object.keys(nextAssignments)) {
+      if (nextAssignments[standId] === selectedParticipantId) {
+        nextAssignments[standId] = null
+      }
+    }
+    nextAssignments[assignmentStand.id] = selectedParticipantId
+    updateAssignmentDraft(nextAssignments)
+
     const participant = participantById.get(selectedParticipantId)
     setAssignmentStand(null)
     setToast(
-      `${participant?.company ?? 'İştirakçı'} stend #${assignmentStand.number} üçün təyin edildi.`,
+      `${participant?.company ?? 'İştirakçı'} stend #${assignmentStand.number} üçün qaralamada təyin edildi.`,
     )
   }
 
-  async function unassignStand(stand: CompanyStand) {
-    await assignParticipantToStand(stand.id, null)
-    setToast(`Stend #${stand.number} yenidən boş statusuna qaytarıldı.`)
+  function unassignStand(stand: CompanyStand) {
+    updateAssignmentDraft({ ...draftAssignments, [stand.id]: null })
+    setToast(`Stend #${stand.number} qaralamada boşaldıldı.`)
   }
 
-  function publishAssignments() {
-    startPublishing(async () => {
-      const dispatchedCount = await publishStandLayout(selectedEventId)
-      setToast(
-        `${dispatchedCount} stend təsdiqləndi və iştirakçı kabinetlərinə göndərildi.`,
+  async function publishAssignments() {
+    if (!selectedEventId || !isDirty || isPublishing) return
+
+    const savedSnapshot = Object.fromEntries(
+      serverEventStands.map((stand) => [
+        stand.id,
+        draftAssignments[stand.id] ?? null,
+      ]),
+    )
+    const assignments = Object.entries(savedSnapshot).map(
+      ([standId, participantId]) => ({ standId, participantId }),
+    )
+
+    setIsPublishing(true)
+    setPublishError('')
+    try {
+      const dispatchedCount = await publishStandLayout(
+        selectedEventId,
+        assignments,
       )
-    })
+      setLastSavedAssignmentsByEvent((current) => ({
+        ...current,
+        [selectedEventId]: savedSnapshot,
+      }))
+      setDraftAssignmentsByEvent((current) => {
+        const latest = current[selectedEventId] ?? savedSnapshot
+        if (assignmentsEqual(latest, savedSnapshot)) {
+          window.localStorage.removeItem(standMapDraftKey(selectedEventId))
+        } else {
+          writeStandMapDraft(selectedEventId, latest)
+        }
+        return current
+      })
+      setToast(
+        `${dispatchedCount} stend yadda saxlanıldı və iştirakçı kabinetlərinə göndərildi.`,
+      )
+    } catch (caught) {
+      setPublishError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'Stend xəritəsini yadda saxlamaq mümkün olmadı. Yenidən cəhd edin.',
+      )
+    } finally {
+      setIsPublishing(false)
+    }
   }
 
   return (
@@ -360,7 +547,7 @@ export function CompanyStands() {
           <button
             type="button"
             onClick={openNewHall}
-            disabled={isPublished || !selectedEventId}
+            disabled={!selectedEventId}
             className="border-line/45 bg-surface text-ink hover:border-accent flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus size={16} weight="bold" /> Zal yarat
@@ -368,7 +555,7 @@ export function CompanyStands() {
           <button
             type="button"
             onClick={openNewStand}
-            disabled={isPublished || eventHalls.length === 0}
+            disabled={eventHalls.length === 0}
             className="bg-deep hover:bg-brand flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Storefront size={17} weight="fill" /> Stend əlavə et
@@ -412,6 +599,7 @@ export function CompanyStands() {
               onChange={(event) => {
                 setSelectedEventId(event.target.value)
                 setSelectedHallId('all')
+                setPublishError('')
               }}
               className="min-h-12 w-full cursor-pointer rounded-xl border border-white/18 bg-white/12 px-3.5 text-xs font-semibold text-white backdrop-blur-md outline-none focus:border-[#52d2e3]"
             >
@@ -451,24 +639,25 @@ export function CompanyStands() {
           <button
             type="button"
             onClick={publishAssignments}
-            disabled={
-              isPublished ||
-              isPublishing ||
-              assignedCount === 0 ||
-              !selectedEventId
-            }
+            disabled={!isDirty || isPublishing || !selectedEventId}
             className="from-deep to-accent flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 text-xs font-bold text-white shadow-[0_12px_30px_rgba(0,56,161,0.22)] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {isPublished ? (
-              <LockKey size={18} weight="fill" />
-            ) : (
-              <PaperPlaneTilt size={18} weight="fill" />
-            )}
-            {isPublished
-              ? 'Xəritə təsdiqlənib və kilidlənib'
-              : 'Stend Məlumatlarını Təsdiqlə və İştirakçılara Göndər'}
+            <PaperPlaneTilt size={18} weight="fill" />
+            {isPublishing
+              ? 'Yadda saxlanılır...'
+              : isDirty
+                ? 'Dəyişiklikləri serverə göndər'
+                : 'Dəyişiklik yoxdur'}
           </button>
         </div>
+        {publishError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-red-500/25 bg-red-500/8 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-300"
+          >
+            {publishError}
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-8 flex items-end justify-between gap-3">
@@ -524,7 +713,6 @@ export function CompanyStands() {
                     <button
                       type="button"
                       onClick={() => openHallEditor(hall)}
-                      disabled={isPublished}
                       className="border-line/40 text-muted hover:border-accent hover:text-accent grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label={`${hall.name} məlumatlarını redaktə et`}
                     >
@@ -626,17 +814,12 @@ export function CompanyStands() {
                 <button
                   type="button"
                   onClick={() => openAssignment(stand)}
-                  disabled={isPublished}
                   className="bg-deep hover:bg-brand flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  {isPublished ? (
-                    <LockKey size={15} />
-                  ) : (
-                    <UserPlus size={15} weight="bold" />
-                  )}
+                  <UserPlus size={15} weight="bold" />
                   {participant ? 'Yenidən təyin et' : 'İştirakçı təyin et'}
                 </button>
-                {participant && !isPublished ? (
+                {participant ? (
                   <button
                     type="button"
                     onClick={() => unassignStand(stand)}
@@ -658,7 +841,7 @@ export function CompanyStands() {
           <p className="text-ink mt-3 text-sm font-bold">
             Bu hissədə stend yoxdur
           </p>
-          {!isPublished && eventHalls.length ? (
+          {eventHalls.length ? (
             <button
               type="button"
               onClick={openNewStand}
@@ -827,12 +1010,15 @@ export function CompanyStands() {
               <option value="" disabled>
                 İştirakçı seçin
               </option>
+              {participantsLoading ? (
+                <option disabled>İştirakçılar yüklənir...</option>
+              ) : null}
               {approvedParticipants.map((participant) => {
                 const currentStand = assignedStandByParticipant.get(
-                  participant.id,
+                  participant.userId,
                 )
                 return (
-                  <option key={participant.id} value={participant.id}>
+                  <option key={participant.id} value={participant.userId}>
                     {participant.company} — {participant.name}
                     {currentStand ? ` (Stend #${currentStand})` : ''}
                   </option>
@@ -840,13 +1026,18 @@ export function CompanyStands() {
               })}
             </select>
           </label>
-          {approvedParticipants.length === 0 ? (
+          {!participantsLoading && approvedParticipants.length === 0 ? (
             <div className="border-line/30 bg-canvas/45 rounded-2xl border p-4 text-center">
               <UsersThree className="text-muted mx-auto" size={26} />
               <p className="text-muted mt-2 text-[10px]">
                 Bu tədbir üçün təsdiqlənmiş iştirakçı yoxdur.
               </p>
             </div>
+          ) : null}
+          {participantsError || assignmentError ? (
+            <p className="rounded-xl border border-red-500/25 bg-red-500/8 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-300">
+              {assignmentError || participantsError}
+            </p>
           ) : null}
           <button
             type="button"

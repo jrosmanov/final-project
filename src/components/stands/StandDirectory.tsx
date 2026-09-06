@@ -22,7 +22,6 @@ import {
 } from '@phosphor-icons/react'
 import {
   useDeferredValue,
-  useEffect,
   useMemo,
   useState,
   useTransition,
@@ -38,9 +37,10 @@ import {
   type StandRecord,
 } from '@/data/stands'
 import { useApiResource } from '@/hooks/useApiResource'
+import { useAuth } from '@/hooks/useAuth'
 import { useBasePath } from '@/hooks/useBasePath'
 import { usePortal } from '@/hooks/usePortal'
-import { publicApi } from '@/services/api'
+import { meApi } from '@/services/api'
 
 type DirectoryView = 'grid' | 'hierarchy'
 
@@ -76,16 +76,26 @@ interface MeetingRequestSelection {
   location: MeetingLocationPreference
 }
 
+function isStandOwnedBy(stand: StandRecord | null, userId: string | null) {
+  return Boolean(stand && userId && stand.participantId === userId)
+}
+
 export function StandDirectory({
   eventId,
   compact = false,
 }: StandDirectoryProps) {
   const { role, allowGuestNetworking, sendStandMeetingRequest } = usePortal()
-  const { data: loadedStands, loading: standsLoading } = useApiResource<
-    StandRecord[]
-  >((signal) => publicApi.eventStands(eventId, signal), [eventId], {
-    enabled: Boolean(eventId),
-  })
+  const { account } = useAuth()
+  const currentUserId = account?.type === 'user' ? account.id : null
+  const {
+    data: loadedStands,
+    loading: standsLoading,
+    error: standsError,
+  } = useApiResource<StandRecord[]>(
+    (signal) => meApi.eventStands(eventId, signal),
+    [eventId],
+    { enabled: Boolean(eventId) },
+  )
   const eventStands = useMemo(() => loadedStands ?? [], [loadedStands])
   const standHalls = useMemo(() => hallsFromStands(eventStands), [eventStands])
   const [query, setQuery] = useState('')
@@ -100,18 +110,17 @@ export function StandDirectory({
   const [openCategories, setOpenCategories] = useState<Set<StandCategory>>(
     () => new Set(standCategories),
   )
-  const [openHalls, setOpenHalls] = useState<Set<string>>(() => new Set())
-
-  // Halls arrive with the stands, so expand every group once they load.
-  useEffect(() => {
-    setOpenHalls(
+  const defaultOpenHalls = useMemo(
+    () =>
       new Set(
         standCategories.flatMap((categoryName) =>
           standHalls.map((hallName) => `${categoryName}:${hallName}`),
         ),
       ),
-    )
-  }, [standHalls])
+    [standHalls],
+  )
+  const [openHalls, setOpenHalls] = useState<Set<string> | null>(null)
+  const visibleOpenHalls = openHalls ?? defaultOpenHalls
   const [isFiltering, startTransition] = useTransition()
   const deferredQuery = useDeferredValue(
     query.trim().toLocaleLowerCase('az').replace(searchNormalizer, ''),
@@ -164,7 +173,7 @@ export function StandDirectory({
   function toggleHall(categoryName: StandCategory, hall: string) {
     const key = `${categoryName}:${hall}`
     setOpenHalls((current) => {
-      const next = new Set(current)
+      const next = new Set(current ?? defaultOpenHalls)
       if (next.has(key)) next.delete(key)
       else next.add(key)
       return next
@@ -292,6 +301,20 @@ export function StandDirectory({
             Stendlər yüklənir...
           </p>
         </div>
+      ) : standsError ? (
+        <div
+          role="alert"
+          className="mt-4 rounded-2xl border border-red-500/25 bg-red-500/8 px-5 py-4 text-sm font-medium text-red-600 dark:text-red-300"
+        >
+          {standsError}
+        </div>
+      ) : eventStands.length === 0 ? (
+        <div className="border-line/40 bg-surface/72 mt-4 rounded-2xl border px-5 py-12 text-center">
+          <Storefront className="text-accent mx-auto" size={30} />
+          <p className="text-muted mt-3 text-sm">
+            Bu tədbir üçün stend tapılmadı.
+          </p>
+        </div>
       ) : filteredStands.length === 0 ? (
         <StandEmptyState
           onReset={() => {
@@ -311,6 +334,7 @@ export function StandDirectory({
               onOpen={() => openStand(stand)}
               compact={compact}
               showContactAction={role === 'participant'}
+              isOwnStand={isStandOwnedBy(stand, currentUserId)}
             />
           ))}
         </div>
@@ -352,7 +376,7 @@ export function StandDirectory({
                       )
                       if (hallStands.length === 0) return null
                       const hallKey = `${group.name}:${hall}`
-                      const hallOpen = openHalls.has(hallKey)
+                      const hallOpen = visibleOpenHalls.has(hallKey)
                       return (
                         <section
                           key={hall}
@@ -389,6 +413,10 @@ export function StandDirectory({
                                   onOpen={() => openStand(stand)}
                                   compact
                                   showContactAction={role === 'participant'}
+                                  isOwnStand={isStandOwnedBy(
+                                    stand,
+                                    currentUserId,
+                                  )}
                                 />
                               ))}
                             </div>
@@ -408,14 +436,23 @@ export function StandDirectory({
         key={selectedStand?.id ?? 'closed-stand'}
         stand={selectedStand}
         submittedMeeting={submittedMeeting}
-        canRequestMeeting={role === 'participant' || allowGuestNetworking}
+        canRequestMeeting={
+          (role === 'participant' || allowGuestNetworking) &&
+          !isStandOwnedBy(selectedStand, currentUserId)
+        }
+        isOwnStand={isStandOwnedBy(selectedStand, currentUserId)}
         onMeetingRequest={(selection) => {
           const canSendMeeting =
             role === 'participant' || (role === 'guest' && allowGuestNetworking)
-          if (!selectedStand || !canSendMeeting) return
+          if (
+            !selectedStand ||
+            !canSendMeeting ||
+            isStandOwnedBy(selectedStand, currentUserId)
+          )
+            return
           sendStandMeetingRequest({
             company: selectedStand.company,
-            standId: selectedStand.id,
+            standId: selectedStand.standId,
             hall: selectedStand.hall,
             proposedTime: selection.proposedTime,
             location: selection.location,
@@ -461,11 +498,13 @@ function StandCard({
   onOpen,
   compact,
   showContactAction,
+  isOwnStand,
 }: {
   stand: StandRecord
   onOpen: () => void
   compact: boolean
   showContactAction: boolean
+  isOwnStand: boolean
 }) {
   return (
     <article className="stand-card border-line/35 bg-surface flex min-w-0 flex-col rounded-2xl border p-4 shadow-[0_14px_38px_rgba(122,58,208,0.06)] sm:p-5">
@@ -509,7 +548,12 @@ function StandCard({
         {stand.products.join(', ')}
       </p>
 
-      {showContactAction ? (
+      {isOwnStand ? (
+        <div className="border-cyan/50 bg-cyan/12 text-deep dark:text-cyan mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold">
+          <Storefront size={17} weight="fill" />
+          Sənin stendin
+        </div>
+      ) : showContactAction ? (
         <button
           type="button"
           onClick={onOpen}
@@ -548,12 +592,14 @@ function StandDialog({
   stand,
   submittedMeeting,
   canRequestMeeting,
+  isOwnStand,
   onMeetingRequest,
   onOpenChange,
 }: {
   stand: StandRecord | null
   submittedMeeting: MeetingRequestSelection | null
   canRequestMeeting: boolean
+  isOwnStand: boolean
   onMeetingRequest: (selection: MeetingRequestSelection) => void
   onOpenChange: (open: boolean) => void
 }) {
@@ -637,7 +683,18 @@ function StandDialog({
               </div>
 
               <div className="mt-5">
-                {!canRequestMeeting ? (
+                {isOwnStand ? (
+                  <div className="border-cyan/50 bg-cyan/12 rounded-2xl border p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="bg-deep text-cyan grid size-10 shrink-0 place-items-center rounded-xl">
+                        <Storefront size={19} weight="fill" />
+                      </span>
+                      <h3 className="text-ink text-sm font-bold">
+                        Sənin stendin
+                      </h3>
+                    </div>
+                  </div>
+                ) : !canRequestMeeting ? (
                   <div className="border-cyan/50 bg-cyan/12 rounded-2xl border p-4">
                     <div className="flex items-start gap-3">
                       <span className="bg-deep text-cyan grid size-10 shrink-0 place-items-center rounded-xl">

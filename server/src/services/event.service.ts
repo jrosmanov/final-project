@@ -75,6 +75,28 @@ export async function listEvents(company: Company) {
   return events.map(toCompanyEvent)
 }
 
+/** Minimal, tenant-scoped event data used by form controls. */
+export async function listEventOptions(company: Company) {
+  return prisma.event.findMany({
+    where: { companyId: company.id },
+    select: { id: true, title: true },
+    orderBy: { createdAt: 'desc' },
+  })
+}
+
+/** Returns one event owned by the organiser, including unpublished drafts. */
+export async function getEvent(company: Company, idOrSlug: string) {
+  const event = await prisma.event.findFirst({
+    where: {
+      companyId: company.id,
+      OR: [{ id: idOrSlug }, { slug: idOrSlug }],
+    },
+    include: eventInclude,
+  })
+  if (!event) throw notFound('Tədbir tapılmadı.')
+  return toCompanyEvent(event)
+}
+
 export async function createEvent(company: Company, input: CompanyEventInput) {
   if (company.maxEventCount !== null) {
     const count = await prisma.event.count({ where: { companyId: company.id } })

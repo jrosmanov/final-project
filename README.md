@@ -4,7 +4,7 @@ Tədbirlərin onlayn qeydiyyatı, stend/zal idarəetməsi, bilet ixracı və
 networking üçün tam yığın (full-stack) tətbiq.
 
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS v4, Motion
-- **Backend:** Node, Express, Prisma, PostgreSQL, JWT
+- **Backend:** Node, Express, Prisma, MySQL, JWT
 
 ## Sürətli başlanğıc
 
@@ -22,8 +22,20 @@ cp .env.example .env && npm install && npm run dev
 
 ## API sənədləri
 
-Backend işlədikdə Swagger UI: <http://localhost:4000/api/docs>
-Xam OpenAPI sənədi: `/api/docs.json`
+Swagger-i açmaq üçün backend-i ayrıca terminalda başladın:
+
+```bash
+cd server
+npm run dev
+```
+
+Sonra brauzerdə bu ünvana keçin:
+
+- Swagger UI: <http://localhost:4000/api/docs>
+- Xam OpenAPI sənədi: <http://localhost:4000/api/docs.json>
+
+`PORT` mühit dəyişəni fərqli port təyin edirsə, URL-də `4000` əvəzinə həmin
+portdan istifadə edin.
 
 ## Rollar
 
@@ -34,9 +46,33 @@ Xam OpenAPI sənədi: `/api/docs.json`
 | Dəstəkçi           | `/supporter/login`                                |
 | Super Admin        | `/super-admin`                                    |
 
-Yeganə hazır hesab **super admin**-dir və `server/.env` faylındakı
-`SUPER_ADMIN_*` dəyərlərindən yaradılır. Təşkilatçı hesablarını super admin,
-dəstəkçiləri isə təşkilatçı yaradır.
+### Super Admin giriş məlumatları
+
+Lokal mühitdə `npm run seed` əmrindən sonra standart giriş məlumatları:
+
+- URL: <http://localhost:5173/super-admin>
+- İstifadəçi adı: `superadmin`
+- Şifrə: `ChangeMe#2026`
+
+Bu dəyərlər backend-in `.env` faylındakı `SUPER_ADMIN_USERNAME` və
+`SUPER_ADMIN_PASSWORD` dəyişənləri ilə əvəz edilə bilər. Production mühitində
+standart şifrədən istifadə etməyin.
+
+Seed super-adminlə yanaşı saytın boş açılmaması üçün əlaqəli demo tədbirlər,
+istifadəçilər, şirkətlər, biletlər və stendlər yaradır. Demo girişlər seed əmri
+bitdikdən sonra terminalda göstərilir.
+
+### Şirkət demo giriş məlumatları
+
+`npm run seed` əmrindən sonra şirkət panelinə aşağıdakı demo hesablarla daxil
+olmaq mümkündür:
+
+- URL: <http://localhost:5173/company/login>
+- Caspian Event Solutions — istifadəçi adı: `caspian.admin`, şifrə: `Demo123!`
+- Baku Business Hub — istifadəçi adı: `business.admin`, şifrə: `Demo123!`
+
+Bu hesablar yalnız lokal/demo mühit üçündür. Production mühitində demo şifrədən
+istifadə etməyin.
 
 ## Frontend əmrləri
 

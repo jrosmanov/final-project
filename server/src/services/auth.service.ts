@@ -1,6 +1,8 @@
 import {
   hashPassword,
+  signRefreshToken,
   signToken,
+  verifyRefreshToken,
   verifyPassword,
   type AccountType,
 } from '../middlewares/auth.middleware'
@@ -20,6 +22,13 @@ const userInclude = {
   personalStand: true,
   registrations: { include: { event: true } },
 } as const
+
+function createSession(payload: Parameters<typeof signToken>[0]) {
+  return {
+    token: signToken(payload),
+    refreshToken: signRefreshToken(payload),
+  }
+}
 
 export async function registerUser(input: RegisterInput) {
   const username = input.username.toLowerCase()
@@ -47,7 +56,7 @@ export async function registerUser(input: RegisterInput) {
   })
 
   return {
-    token: signToken({ sub: user.id, type: 'user' }),
+    ...createSession({ sub: user.id, type: 'user' }),
     account: { type: 'user', ...toPublicUser(user) },
   }
 }
@@ -63,14 +72,17 @@ export async function loginUser(input: LoginInput) {
   }
 
   return {
-    token: signToken({ sub: user.id, type: 'user' }),
+    ...createSession({ sub: user.id, type: 'user' }),
     account: { type: 'user', ...toPublicUser(user) },
   }
 }
 
 export async function loginCompany(input: LoginInput) {
-  const company = await prisma.company.findUnique({
-    where: { username: input.username.toLowerCase() },
+  const identifier = input.username.toLowerCase()
+  const company = await prisma.company.findFirst({
+    where: {
+      OR: [{ username: identifier }, { contactEmail: identifier }],
+    },
   })
 
   if (
@@ -84,11 +96,12 @@ export async function loginCompany(input: LoginInput) {
   }
 
   return {
-    token: signToken({ sub: company.id, type: 'company' }),
+    ...createSession({ sub: company.id, type: 'company' }),
     account: {
       type: 'company',
       id: company.id,
       name: company.name,
+      username: company.username,
       email: company.contactEmail,
       organization: company.name,
       temporary: false,
@@ -98,8 +111,15 @@ export async function loginCompany(input: LoginInput) {
 }
 
 export async function loginSupporter(input: SupporterLoginInput) {
+  const identifier = input.id.trim()
   const supporter = await prisma.supporter.findFirst({
-    where: { OR: [{ id: input.id }, { token: input.id.toUpperCase() }] },
+    where: {
+      OR: [
+        { id: identifier },
+        { token: identifier },
+        { email: identifier.toLowerCase() },
+      ],
+    },
   })
 
   if (
@@ -115,7 +135,7 @@ export async function loginSupporter(input: SupporterLoginInput) {
   })
 
   return {
-    token: signToken({
+    ...createSession({
       sub: supporter.id,
       type: 'supporter',
       companyId: supporter.companyId,
@@ -139,13 +159,25 @@ export async function loginSuperAdmin(input: LoginInput) {
   }
 
   return {
-    token: signToken({ sub: admin.id, type: 'super-admin' }),
+    ...createSession({ sub: admin.id, type: 'super-admin' }),
     account: {
       type: 'super-admin',
       id: admin.id,
       name: admin.name,
       username: admin.username,
     },
+  }
+}
+
+/** Exchanges a valid refresh credential for a fresh access-token session. */
+export async function refreshSession(token: string) {
+  const payload = verifyRefreshToken(token)
+  return {
+    token: signToken(payload),
+    // Refresh credentials are intentionally non-rotating in this stateless
+    // implementation, so concurrent exchanges cannot invalidate each other.
+    refreshToken: token,
+    account: await describeAccount(payload.type, payload.sub),
   }
 }
 
@@ -169,6 +201,7 @@ export async function describeAccount(type: AccountType, id: string) {
       type,
       id: company.id,
       name: company.name,
+      username: company.username,
       email: company.contactEmail,
       organization: company.name,
       temporary: false,

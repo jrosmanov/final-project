@@ -1,14 +1,17 @@
 import fallbackBanner from '@/assets/image/event-banner.png'
-import type { EventRecord } from '@/data/events'
+import type { EventRecord, EventTicketType } from '@/data/events'
 import type { PublicUserProfile } from '@/data/publicUsers'
 import type { StandRecord } from '@/data/stands'
 import type { MyEventRegistration } from '@/data/myEvents'
 import type {
   CompanyApplication,
+  CompanyAnalyticsData,
+  CompanyEventOption,
   CompanyEventRecord,
   CompanyProfile,
   CompanyStand,
   ExhibitionHall,
+  StandAssignmentInput,
   SupporterAccount,
   TicketHolder,
   TicketTier,
@@ -39,6 +42,9 @@ function normaliseBase(value: string) {
 export const API_BASE_URL = normaliseBase(RAW_BASE)
 
 const TOKEN_KEY = 'temas-auth-token'
+const inFlightGetRequests = new Map<string, Promise<unknown>>()
+const sessionExpiredListeners = new Set<() => void>()
+let refreshPromise: Promise<AuthResponse> | null = null
 
 export function getToken() {
   if (typeof window === 'undefined') return null
@@ -67,23 +73,40 @@ interface RequestOptions {
   body?: unknown
   signal?: AbortSignal
   auth?: boolean
+  companyId?: string
+  retryAfterRefresh?: boolean
 }
 
-export async function request<T>(
+function abortError() {
+  return new DOMException('The request was aborted.', 'AbortError')
+}
+
+function withAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal) {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(abortError())
+
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(abortError())
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', abort)
+    })
+  })
+}
+
+async function performRequest<T>(
   path: string,
-  { method = 'GET', body, signal, auth = true }: RequestOptions = {},
-): Promise<T> {
-  const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-
-  const token = auth ? getToken() : null
-  if (token) headers.Authorization = `Bearer ${token}`
-
+  method: NonNullable<RequestOptions['method']>,
+  headers: Record<string, string>,
+  body: unknown,
+  signal?: AbortSignal,
+) {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}/api${path}`, {
       method,
       headers,
+      credentials: 'include',
       signal,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -99,7 +122,6 @@ export async function request<T>(
 
   if (!response.ok) {
     const data = payload as { error?: string; details?: unknown } | null
-    if (response.status === 401) setToken(null)
     throw new ApiError(
       response.status,
       data?.error ?? 'Sorğu uğursuz oldu.',
@@ -108,6 +130,117 @@ export async function request<T>(
   }
 
   return payload as T
+}
+
+function executeRequest<T>(
+  path: string,
+  method: NonNullable<RequestOptions['method']>,
+  headers: Record<string, string>,
+  body: unknown,
+  signal?: AbortSignal,
+) {
+  if (method !== 'GET') {
+    return performRequest<T>(path, method, headers, body, signal)
+  }
+
+  if (signal?.aborted) return Promise.reject<T>(abortError())
+
+  // Coalesce only currently-running identical reads. This prevents separate
+  // consumers (and StrictMode's effect probe) from duplicating network work
+  // without turning this client into a persistent cache.
+  const key = JSON.stringify([
+    path,
+    headers.Authorization,
+    headers['X-Company-Id'],
+  ])
+  let shared = inFlightGetRequests.get(key) as Promise<T> | undefined
+  if (!shared) {
+    shared = performRequest<T>(path, method, headers, body)
+    inFlightGetRequests.set(key, shared)
+    void shared
+      .finally(() => {
+        if (inFlightGetRequests.get(key) === shared) {
+          inFlightGetRequests.delete(key)
+        }
+      })
+      .catch(() => undefined)
+  }
+  return withAbortSignal(shared, signal)
+}
+
+function notifySessionExpired() {
+  sessionExpiredListeners.forEach((listener) => listener())
+}
+
+export function onSessionExpired(listener: () => void) {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
+export function refreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = request<AuthResponse>('/auth/refresh', {
+      method: 'POST',
+      auth: false,
+      retryAfterRefresh: false,
+    })
+      .then((session) => {
+        setToken(session.token)
+        return session
+      })
+      .catch((error: unknown) => {
+        setToken(null)
+        notifySessionExpired()
+        throw error
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
+export async function request<T>(
+  path: string,
+  {
+    method = 'GET',
+    body,
+    signal,
+    auth = true,
+    companyId,
+    retryAfterRefresh = true,
+  }: RequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
+  const token = auth ? getToken() : null
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (companyId) headers['X-Company-Id'] = companyId
+
+  try {
+    return await executeRequest<T>(path, method, headers, body, signal)
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 401 &&
+      auth &&
+      retryAfterRefresh
+    ) {
+      await refreshAccessToken()
+      return request<T>(path, {
+        method,
+        body,
+        signal,
+        auth,
+        companyId,
+        retryAfterRefresh: false,
+      })
+    }
+    throw error
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +341,19 @@ export const authApi = {
       body: { username, password },
       auth: false,
     }),
+  restore: async () => {
+    const token = getToken()
+    if (token) {
+      return { token, account: await request<Account>('/auth/me') }
+    }
+    return refreshAccessToken()
+  },
+  logout: () =>
+    request<void>('/auth/logout', {
+      method: 'POST',
+      auth: false,
+      retryAfterRefresh: false,
+    }),
   me: () => request<Account>('/auth/me'),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ ok: true }>('/auth/change-password', {
@@ -238,20 +384,14 @@ export const publicApi = {
     )
     return normaliseEvent(event)
   },
-  eventStands: (eventId: string, signal?: AbortSignal) =>
-    request<StandRecord[]>(`/events/${encodeURIComponent(eventId)}/stands`, {
-      signal,
-      auth: false,
-    }),
-  stands: (eventId?: string, signal?: AbortSignal) =>
-    request<StandRecord[]>(
-      eventId ? `/stands?eventId=${encodeURIComponent(eventId)}` : '/stands',
+  eventTicketTypes: (eventId: string, signal?: AbortSignal) =>
+    request<EventTicketType[]>(
+      `/events/${encodeURIComponent(eventId)}/ticket-types`,
       { signal, auth: false },
     ),
   user: (id: string, signal?: AbortSignal) =>
     request<PublicUserProfile>(`/users/${encodeURIComponent(id)}`, {
       signal,
-      auth: false,
     }),
   settings: (signal?: AbortSignal) =>
     request<{
@@ -282,7 +422,20 @@ export const publicApi = {
 export const meApi = {
   profile: (signal?: AbortSignal) =>
     request<PublicUserProfile>('/me/profile', { signal }),
-  updateProfile: (payload: Partial<PublicUserProfile> & { age?: number }) =>
+  updateProfile: (
+    payload: Partial<{
+      name: string
+      age: number
+      role: string
+      bio: string
+      company: string
+      location: string
+      linkedin: string
+      github: string
+      instagram: string
+      facebook: string
+    }>,
+  ) =>
     request<PublicUserProfile>('/me/profile', { method: 'PUT', body: payload }),
   registrations: (signal?: AbortSignal) =>
     request<MyEventRegistration[]>('/me/registrations', { signal }),
@@ -295,11 +448,29 @@ export const meApi = {
       event: normaliseEvent(row.event),
     }))
   },
+  approvedEvents: async (signal?: AbortSignal) => {
+    const events = await request<EventRecord[]>('/me/approved-events', {
+      signal,
+    })
+    return events.map(normaliseEvent)
+  },
+  eventStands: (eventId: string, signal?: AbortSignal) =>
+    request<StandRecord[]>(`/events/${encodeURIComponent(eventId)}/stands`, {
+      signal,
+    }),
+  stands: (eventId?: string, signal?: AbortSignal) =>
+    request<StandRecord[]>(
+      eventId ? `/stands?eventId=${encodeURIComponent(eventId)}` : '/stands',
+      { signal },
+    ),
   register: (payload: {
     eventId: string
+    ticketTypeId: string
     registrationType: 'guest' | 'participant'
+    email: string
     company?: string
     jobRole?: string
+    paymentToken?: 'demo_payment_approved' | 'demo_payment_declined'
   }) =>
     request<MyEventRegistration>('/me/registrations', {
       method: 'POST',
@@ -317,7 +488,6 @@ export const meApi = {
     hall: string
     proposedTime: string
     location: 'my-stand' | 'their-stand'
-    targetUserId?: string
   }) =>
     request<PortalNotification>('/me/meetings', {
       method: 'POST',
@@ -364,107 +534,155 @@ export type CompanyEventPayload = Omit<
 >
 
 export const companyApi = {
-  overview: (signal?: AbortSignal) =>
-    request<CompanyOverview>('/company/overview', { signal }),
-  createEvent: (payload: CompanyEventPayload) =>
+  overview: (signal?: AbortSignal, companyId?: string) =>
+    request<CompanyOverview>('/company/overview', { signal, companyId }),
+  eventOptions: (signal?: AbortSignal, companyId?: string) =>
+    request<CompanyEventOption[]>('/company/event-options', {
+      signal,
+      companyId,
+    }),
+  approvedParticipants: (
+    eventId: string,
+    signal?: AbortSignal,
+    companyId?: string,
+  ) =>
+    request<CompanyApplication[]>(
+      `/company/participants?eventId=${encodeURIComponent(eventId)}`,
+      { signal, companyId },
+    ),
+  createEvent: (payload: CompanyEventPayload, companyId?: string) =>
     request<CompanyEventRecord>('/company/events', {
       method: 'POST',
       body: payload,
+      companyId,
     }),
-  updateEvent: (id: string, payload: CompanyEventPayload) =>
+  updateEvent: (id: string, payload: CompanyEventPayload, companyId?: string) =>
     request<CompanyEventRecord>(`/company/events/${id}`, {
       method: 'PUT',
       body: payload,
+      companyId,
     }),
-  deleteEvent: (id: string) =>
-    request<{ ok: true }>(`/company/events/${id}`, { method: 'DELETE' }),
-  reviewApplication: (id: string, status: 'approved' | 'declined') =>
+  deleteEvent: (id: string, companyId?: string) =>
+    request<{ ok: true }>(`/company/events/${id}`, {
+      method: 'DELETE',
+      companyId,
+    }),
+  reviewApplication: (
+    id: string,
+    status: 'approved' | 'declined',
+    companyId?: string,
+  ) =>
     request<CompanyApplication>(`/company/applications/${id}`, {
       method: 'PATCH',
       body: { status },
+      companyId,
     }),
-  checkIn: (payload: { ticketId?: string; registrationId?: string }) =>
+  checkIn: (
+    payload: { qrToken: string } | { registrationId: string },
+    companyId?: string,
+  ) =>
     request<{
-      result: 'success' | 'already' | 'invalid'
+      result: 'success'
       attendee?: CompanyApplication
-    }>('/company/check-in', { method: 'POST', body: payload }),
-  addSupporter: (payload: { name: string; email: string }) =>
+    }>('/company/check-in', { method: 'POST', body: payload, companyId }),
+  addSupporter: (
+    payload: { name: string; email: string },
+    companyId?: string,
+  ) =>
     request<SupporterAccount>('/company/supporters', {
       method: 'POST',
       body: payload,
+      companyId,
     }),
-  deleteSupporter: (id: string) =>
-    request<{ ok: true }>(`/company/supporters/${id}`, { method: 'DELETE' }),
-  addTicketTier: (payload: Omit<TicketTier, 'id'>) =>
+  deleteSupporter: (id: string, companyId?: string) =>
+    request<{ ok: true }>(`/company/supporters/${id}`, {
+      method: 'DELETE',
+      companyId,
+    }),
+  addTicketTier: (payload: Omit<TicketTier, 'id'>, companyId?: string) =>
     request<TicketTier>('/company/ticket-tiers', {
       method: 'POST',
       body: payload,
+      companyId,
     }),
-  updateTicketTier: (id: string, payload: Omit<TicketTier, 'id'>) =>
+  updateTicketTier: (
+    id: string,
+    payload: Omit<TicketTier, 'id'>,
+    companyId?: string,
+  ) =>
     request<TicketTier>(`/company/ticket-tiers/${id}`, {
       method: 'PUT',
       body: payload,
+      companyId,
     }),
-  addTicketHolder: (payload: {
-    eventId: string
-    tierId: string
-    name: string
-    email: string
-  }) =>
+  addTicketHolder: (
+    payload: {
+      eventId: string
+      tierId: string
+      name: string
+      email: string
+    },
+    companyId?: string,
+  ) =>
     request<TicketHolder>('/company/ticket-holders', {
       method: 'POST',
       body: payload,
+      companyId,
     }),
-  markTicketDelivered: (id: string) =>
+  markTicketDelivered: (id: string, companyId?: string) =>
     request<TicketHolder>(`/company/ticket-holders/${id}/deliver`, {
       method: 'PATCH',
+      companyId,
     }),
-  addHall: (payload: Omit<ExhibitionHall, 'id'>) =>
+  addHall: (payload: Omit<ExhibitionHall, 'id'>, companyId?: string) =>
     request<ExhibitionHall>('/company/halls', {
       method: 'POST',
       body: payload,
+      companyId,
     }),
-  updateHall: (id: string, payload: Omit<ExhibitionHall, 'id'>) =>
+  updateHall: (
+    id: string,
+    payload: Omit<ExhibitionHall, 'id'>,
+    companyId?: string,
+  ) =>
     request<ExhibitionHall>(`/company/halls/${id}`, {
       method: 'PUT',
       body: payload,
+      companyId,
     }),
-  addStand: (payload: { eventId: string; hallId: string; number: string }) =>
-    request<CompanyStand>('/company/stands', { method: 'POST', body: payload }),
-  assignStand: (id: string, participantId: string | null) =>
+  addStand: (
+    payload: { eventId: string; hallId: string; number: string },
+    companyId?: string,
+  ) =>
+    request<CompanyStand>('/company/stands', {
+      method: 'POST',
+      body: payload,
+      companyId,
+    }),
+  assignStand: (id: string, participantId: string | null, companyId?: string) =>
     request<CompanyStand>(`/company/stands/${id}/assign`, {
       method: 'PATCH',
       body: { participantId },
+      companyId,
     }),
-  publishStands: (eventId: string) =>
+  publishStands: (
+    eventId: string,
+    assignments: StandAssignmentInput[],
+    companyId?: string,
+  ) =>
     request<{ published: number }>('/company/stands/publish', {
       method: 'POST',
-      body: { eventId },
+      body: { eventId, assignments },
+      companyId,
     }),
-  updateProfile: (profile: CompanyProfile) =>
+  updateProfile: (profile: CompanyProfile, companyId?: string) =>
     request<CompanyProfile>('/company/profile', {
       method: 'PUT',
       body: profile,
+      companyId,
     }),
-  analytics: (signal?: AbortSignal) =>
-    request<{
-      totalEvents: number
-      liveEvents: number
-      totalRegistrations: number
-      approved: number
-      pending: number
-      checkedIn: number
-      capacity: number
-      revenue: number
-      commission: number
-      perEvent: {
-        id: string
-        title: string
-        registered: number
-        capacity: number
-        status: string
-      }[]
-    }>('/company/analytics', { signal }),
+  analytics: (signal?: AbortSignal, companyId?: string) =>
+    request<CompanyAnalyticsData>('/company/analytics', { signal, companyId }),
 }
 
 // ---------------------------------------------------------------------------

@@ -12,9 +12,9 @@ import { useDeferredValue, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BrandLogo } from '@/components/common/BrandLogo'
 import {
-  SimulatedQrScanner,
+  QrImageUploader,
   type ScanResultStatus,
-} from '@/components/supporter/SimulatedQrScanner'
+} from '@/components/supporter/QrImageUploader'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { useCompanyPortal } from '@/hooks/useCompanyPortal'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -27,7 +27,7 @@ export function SupporterDashboardPage() {
     supporterSession,
     supporterLogout,
     checkInAttendee,
-    checkInByTicket,
+    checkInByQrToken,
   } = useCompanyPortal()
   const [query, setQuery] = useState('')
   const [manualStatus, setManualStatus] = useState('')
@@ -48,6 +48,7 @@ export function SupporterDashboardPage() {
   const checkedInCount = approvedAttendees.filter(
     (attendee) => attendee.checkedIn,
   ).length
+  const activeEventName = applications[0]?.event ?? 'Tədbir'
 
   async function handleManualCheckIn(id: string, name: string) {
     const status = await checkInAttendee(id)
@@ -60,8 +61,8 @@ export function SupporterDashboardPage() {
     )
   }
 
-  function handleQrScan(ticketId: string): Promise<ScanResultStatus> {
-    return checkInByTicket(ticketId)
+  function handleQrScan(qrToken: string): Promise<ScanResultStatus> {
+    return checkInByQrToken(qrToken)
   }
 
   function handleLogout() {
@@ -101,7 +102,7 @@ export function SupporterDashboardPage() {
           <div>
             <p className="text-accent flex items-center gap-2 text-[9px] font-bold tracking-[0.14em] uppercase">
               <span className="bg-cyan size-1.5 animate-pulse rounded-full motion-reduce:animate-none" />
-              AI Builders Weekend · Giriş aktivdir
+              {activeEventName} · Giriş aktivdir
             </p>
             <h1 className="text-ink mt-2 text-3xl font-bold tracking-[-0.055em] sm:text-4xl">
               Check-in idarəetməsi
@@ -273,19 +274,13 @@ export function SupporterDashboardPage() {
           </section>
 
           {modules.qrScanner ? (
-            <SimulatedQrScanner
-              ticketOptions={approvedAttendees.map((attendee) => ({
-                ticketId: attendee.ticketId,
-                name: attendee.name,
-              }))}
-              onScan={handleQrScan}
-            />
+            <QrImageUploader onScan={handleQrScan} />
           ) : (
             <section className="border-line/30 bg-surface grid min-h-72 place-items-center rounded-3xl border p-6 text-center">
               <div>
                 <Scan className="text-muted/35 mx-auto" size={36} />
                 <h2 className="text-ink mt-4 text-base font-bold">
-                  QR skaneri dayandırılıb
+                  QR şəkil yükləmə modulu dayandırılıb
                 </h2>
                 <p className="text-muted mx-auto mt-2 max-w-xs text-xs leading-5">
                   Modul platform administratoru tərəfindən müvəqqəti söndürülüb.

@@ -59,7 +59,8 @@ export function TicketQrDialog({
   const { modules } = usePlatformSettings()
   const [exportState, setExportState] = useState<ExportState>('idle')
   const ticketRef = useRef<HTMLDivElement>(null)
-  const open = Boolean(event && registration)
+  const open = Boolean(event && registration?.ticketActive)
+  const isParticipant = registration?.registrationType === 'participant'
 
   async function downloadTicketPdf() {
     if (!event || !registration || !ticketRef.current || !modules.pdfBuilder)
@@ -181,9 +182,20 @@ export function TicketQrDialog({
                             {event.category}
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-xl border border-[rgba(179,102,240,0.5)] bg-[#059FD2] px-3 py-2 text-xs font-extrabold text-[#041780]">
-                          {formatEventPrice(event)}
-                        </span>
+                        <div className="flex shrink-0 flex-col items-end gap-2">
+                          <span className="rounded-xl border border-[rgba(179,102,240,0.5)] bg-[#059FD2] px-3 py-2 text-xs font-extrabold text-[#041780]">
+                            {formatEventPrice(event)}
+                          </span>
+                          <span
+                            className={`rounded-full border px-3 py-1 text-[10px] font-extrabold tracking-[0.08em] uppercase ${
+                              isParticipant
+                                ? 'border-[#B366F0] bg-[rgba(179,102,240,0.22)] text-white'
+                                : 'border-[#059FD2] bg-[rgba(5,159,210,0.2)] text-[#BDEFFF]'
+                            }`}
+                          >
+                            {isParticipant ? 'İştirakçı' : 'Qonaq'}
+                          </span>
+                        </div>
                       </div>
                     </header>
 
@@ -191,7 +203,7 @@ export function TicketQrDialog({
                       <TicketDetail
                         icon={UserCircle}
                         label="Bilet sahibi"
-                        value="Emin Novruzov"
+                        value={registration.ticketHolderName}
                       />
                       <TicketDetail
                         icon={CalendarBlank}
@@ -219,7 +231,7 @@ export function TicketQrDialog({
                     <div className="px-5 py-6 text-center sm:px-7 sm:py-7">
                       <div className="ticket-qr-halo mx-auto w-fit rounded-[28px] border border-[#059FD2] bg-[rgba(179,102,240,0.15)] p-3 shadow-[0_0_0_8px_rgba(179,102,240,0.1),0_18px_45px_rgba(122,58,208,0.18)]">
                         <QrCode
-                          value={`temas://check-in/${event.id}/${registration.ticketCode}`}
+                          value={`temas://check-in/${event.id}/${registration.qrToken}`}
                           label={`${event.title} giriş QR kodu`}
                           size={184}
                           className="shadow-none"
@@ -229,8 +241,8 @@ export function TicketQrDialog({
                         {registration.ticketCode}
                       </p>
                       <p className="mx-auto mt-2 max-w-sm text-[11px] leading-5 text-[rgba(122,58,208,0.7)]">
-                        Bu bilet yalnız Emin Novruzov üçün etibarlıdır. QR kodu
-                        giriş əməkdaşına təqdim edin.
+                        Bu bilet yalnız {registration.ticketHolderName} üçün
+                        etibarlıdır. QR kodu giriş əməkdaşına təqdim edin.
                       </p>
                       <div className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-[rgba(122,58,208,0.05)] px-3 py-2.5 text-[10px] font-semibold text-[#041780]">
                         <ShieldCheck size={16} weight="fill" />

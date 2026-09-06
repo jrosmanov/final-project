@@ -21,7 +21,23 @@ export function errorHandler(
       .json({ error: error.message, details: error.details })
   }
 
+  const requestError = error as { status?: number; type?: string }
+  if (
+    requestError?.status === 413 ||
+    requestError?.type === 'entity.too.large'
+  ) {
+    return res.status(413).json({
+      error:
+        'Yüklənən fayllar çox böyükdür. Sorğunun ümumi ölçüsü 8 MB-dan az olmalıdır.',
+    })
+  }
+
   const prismaError = error as { code?: string }
+  if (prismaError?.code === 'P2000') {
+    return res.status(400).json({
+      error: 'Göndərilən sahələrdən biri icazə verilən ölçüdən böyükdür.',
+    })
+  }
   if (prismaError?.code === 'P2002') {
     return res.status(409).json({ error: 'Bu məlumat artıq mövcuddur.' })
   }

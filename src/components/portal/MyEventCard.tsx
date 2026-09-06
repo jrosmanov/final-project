@@ -22,6 +22,13 @@ export function MyEventCard({
   onShowTicket,
 }: MyEventCardProps) {
   const isGuest = registration.registrationType === 'guest'
+  const applicationLabel = registration.ticketActive
+    ? isGuest
+      ? 'Qonaq Bileti'
+      : 'İştirakçı Bileti'
+    : registration.status === 'participant-declined'
+      ? 'Müraciət rədd edilib'
+      : 'Müraciət gözləyir'
 
   return (
     <article className="my-event-card border-line/35 bg-surface/78 group overflow-hidden rounded-3xl border shadow-[0_20px_56px_rgba(122,58,208,0.08)] backdrop-blur-xl">
@@ -40,7 +47,7 @@ export function MyEventCard({
             ) : (
               <IdentificationBadge size={14} weight="fill" />
             )}
-            {isGuest ? 'Qonaq Bileti' : 'İştirakçı Müraciəti'}
+            {applicationLabel}
           </span>
         </div>
       </div>
@@ -82,14 +89,22 @@ export function MyEventCard({
         </div>
 
         <div className="border-line/30 mt-5 border-t pt-5">
-          <button
-            type="button"
-            onClick={onShowTicket}
-            className="from-deep to-accent flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-3 text-xs font-semibold text-white shadow-[0_12px_28px_rgba(122,58,208,0.2)] transition-transform hover:-translate-y-0.5 active:translate-y-0"
-          >
-            <QrCodeIcon size={17} weight="bold" />
-            Bileti / QR Kodumu Göstər
-          </button>
+          {registration.ticketActive ? (
+            <button
+              type="button"
+              onClick={onShowTicket}
+              className="from-deep to-accent flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-3 text-xs font-semibold text-white shadow-[0_12px_28px_rgba(122,58,208,0.2)] transition-transform hover:-translate-y-0.5 active:translate-y-0"
+            >
+              <QrCodeIcon size={17} weight="bold" />
+              Bileti / QR Kodumu Göstər
+            </button>
+          ) : (
+            <div className="border-line/40 bg-canvas/70 text-muted rounded-xl border px-4 py-3 text-center text-xs font-semibold">
+              {registration.status === 'participant-declined'
+                ? 'Bu müraciət üçün aktiv bilet yoxdur.'
+                : 'Bilet təşkilatçı təsdiqindən sonra aktiv olacaq.'}
+            </div>
+          )}
         </div>
       </div>
     </article>

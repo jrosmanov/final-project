@@ -24,6 +24,7 @@ meRouter.delete(
 )
 
 meRouter.get('/events', asyncHandler(meController.listEvents))
+meRouter.get('/approved-events', asyncHandler(meController.listApprovedEvents))
 
 meRouter.get('/notifications', asyncHandler(meController.listNotifications))
 meRouter.post('/notifications/read-all', asyncHandler(meController.markAllRead))

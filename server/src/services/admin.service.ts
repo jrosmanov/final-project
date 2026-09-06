@@ -57,6 +57,7 @@ export async function createCompany(input: CreateCompanyInput) {
       passwordHash: await hashPassword(password),
       passwordPlain: password,
       legalName: input.name,
+      description: '',
       ...planDefaults(input.plan),
     },
   })
@@ -168,6 +169,19 @@ export async function listAllEvents() {
     ...toCompanyEvent(event),
     companyName: event.company?.name ?? '',
   }))
+}
+
+/** Returns any event for platform administration, including drafts. */
+export async function getEvent(idOrSlug: string) {
+  const event = await prisma.event.findFirst({
+    where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+    include: eventInclude,
+  })
+  if (!event) throw notFound('Tədbir tapılmadı.')
+  return {
+    ...toCompanyEvent(event),
+    companyName: event.company?.name ?? '',
+  }
 }
 
 export async function listAllParticipants() {

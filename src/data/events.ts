@@ -1,6 +1,18 @@
 export type EventStatus = 'active' | 'upcoming' | 'past'
 export type EventPricing = 'free' | 'paid'
 
+export interface EventTicketType {
+  id: string
+  eventId: string
+  name: string
+  price: number
+  privileges: string[]
+  allocation: number
+  issued: number
+  remaining: number | null
+  soldOut: boolean
+}
+
 export interface EventAgendaItem {
   time: string
   title: string

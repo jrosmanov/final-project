@@ -133,7 +133,7 @@ export function SupporterLoginPage() {
                   Demo giriş məlumatı
                 </p>
                 <p className="text-muted mt-1 font-mono text-[9px] leading-4">
-                  SUP-1042 / Gate2026!
+                  demo-support-tech-001 / Demo123!
                 </p>
               </div>
             </div>

@@ -4,25 +4,30 @@ import * as catalogService from '../services/catalog.service'
 import * as platformService from '../services/platform.service'
 import { contactSchema } from '../validators/platform.schema'
 
-export async function listEvents(req: Request, res: Response) {
-  const { status, category, search } = req.query as Record<string, string>
-  res.json(await catalogService.listEvents({ status, category, search }))
+export async function listEvents(_req: Request, res: Response) {
+  res.json(await catalogService.listEvents())
 }
 
 export async function getEvent(req: Request, res: Response) {
   res.json(await catalogService.getEvent(req.params.id))
 }
 
+export async function listEventTicketTypes(req: Request, res: Response) {
+  res.json(await catalogService.listEventTicketTypes(req.params.id))
+}
+
 export async function listEventStands(req: Request, res: Response) {
-  res.json(await catalogService.listEventStands(req.params.id))
+  res.json(await catalogService.listEventStands(req.auth!, req.params.id))
 }
 
 export async function listStands(req: Request, res: Response) {
-  res.json(await catalogService.listStands(req.query.eventId as string))
+  const eventId =
+    typeof req.query.eventId === 'string' ? req.query.eventId : undefined
+  res.json(await catalogService.listStands(req.auth!, eventId))
 }
 
 export async function getUser(req: Request, res: Response) {
-  res.json(await catalogService.getPublicUser(req.params.id))
+  res.json(await catalogService.getPublicUser(req.params.id, req.auth))
 }
 
 export async function getSettings(_req: Request, res: Response) {

@@ -16,10 +16,12 @@ export const supporterSchema = z.object({
   email: z.string().trim().email(),
 })
 
-export const checkInSchema = z.object({
-  ticketId: z.string().trim().optional(),
-  registrationId: z.string().trim().optional(),
-})
+const qrTokenSchema = z.string().trim().min(1).max(512)
+
+export const checkInSchema = z.union([
+  z.object({ qrToken: qrTokenSchema }).strict(),
+  z.object({ registrationId: z.string().trim().min(1) }).strict(),
+])
 
 export const createCompanySchema = z.object({
   name: z.string().trim().min(2),

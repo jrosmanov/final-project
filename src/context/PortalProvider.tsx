@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -32,6 +33,8 @@ const emptyPersonalStand: PersonalStandProfile = {
   contacts: { website: '', linkedin: '', email: '', phone: '' },
 }
 
+const notificationRefreshIntervalMs = 5 * 60 * 1000
+
 function getViewFromPath(pathname: string, base: string): PortalView | null {
   const suffix = pathname.startsWith(base) ? pathname.slice(base.length) : ''
   if (suffix.startsWith('/my-events')) return 'my-events'
@@ -51,6 +54,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const platformSettings = usePlatformSettings()
   const { account } = useAuth()
   const base = useBasePath()
+  const activeView = getViewFromPath(pathname, base) ?? 'overview'
 
   const isUser = account?.type === 'user'
   const accountKey = account && 'id' in account ? account.id : ''
@@ -61,28 +65,54 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const [personalStand, setPersonalStand] =
     useState<PersonalStandProfile>(emptyPersonalStand)
 
-  // Load notifications and the personal stand for the signed-in participant.
+  const refreshNotifications = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isUser) return
+      try {
+        const loadedNotifications = await meApi.notifications(signal)
+        setNotifications(loadedNotifications)
+      } catch (error) {
+        if ((error as Error)?.name !== 'AbortError') return
+      }
+    },
+    [isUser],
+  )
+
+  // Notifications live at portal scope so the badge and both notification
+  // views share one polling interval rather than creating competing timers.
   useEffect(() => {
-    if (!isUser) {
-      setNotifications([])
-      setPersonalStand(emptyPersonalStand)
-      return
-    }
+    if (!isUser) return
 
     const controller = new AbortController()
 
-    void meApi
-      .notifications(controller.signal)
-      .then(setNotifications)
-      .catch(() => undefined)
+    const initialRefreshId = window.setTimeout(() => {
+      void refreshNotifications(controller.signal)
+    }, 0)
 
     void meApi
       .stand(controller.signal)
       .then((stand) => setPersonalStand(stand ?? emptyPersonalStand))
       .catch(() => undefined)
 
-    return () => controller.abort()
-  }, [isUser, accountKey])
+    const intervalId = window.setInterval(() => {
+      void refreshNotifications()
+    }, notificationRefreshIntervalMs)
+
+    return () => {
+      controller.abort()
+      window.clearTimeout(initialRefreshId)
+      window.clearInterval(intervalId)
+    }
+  }, [isUser, accountKey, refreshNotifications])
+
+  const previousView = useRef(activeView)
+  useEffect(() => {
+    const enteredMeetingsView =
+      activeView !== previousView.current && activeView === 'meetings'
+    previousView.current = activeView
+
+    if (isUser && enteredMeetingsView) void refreshNotifications()
+  }, [activeView, isUser, refreshNotifications])
 
   const canNetwork =
     role === 'participant' ||
@@ -111,13 +141,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
       void meApi
         .respondToMeeting(notificationId, status)
-        .then((updated) =>
+        .then((updated) => {
           setNotifications((current) =>
             current.map((notification) =>
               notification.id === updated.id ? updated : notification,
             ),
-          ),
-        )
+          )
+          void refreshNotifications()
+        })
         .catch(() => {
           void meApi
             .notifications()
@@ -125,7 +156,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             .catch(() => undefined)
         })
     },
-    [canNetwork],
+    [canNetwork, refreshNotifications],
   )
 
   const sendStandMeetingRequest = useCallback(
@@ -163,15 +194,16 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         notification.read ? notification : { ...notification, read: true },
       ),
     )
-    void meApi.markAllRead().catch(() => undefined)
-  }, [])
+    void meApi
+      .markAllRead()
+      .then(() => refreshNotifications())
+      .catch(() => undefined)
+  }, [refreshNotifications])
 
   const unreadNotificationCount = notifications.reduce(
     (total, notification) => total + Number(!notification.read),
     0,
   )
-
-  const activeView = getViewFromPath(pathname, base) ?? 'overview'
 
   const value = useMemo(
     () => ({

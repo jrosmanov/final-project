@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express'
 import { currentCompany } from '../middlewares/auth.middleware'
-import { forbidden } from '../lib/http-error'
+import { badRequest, forbidden } from '../lib/http-error'
 import { validate } from '../middlewares/validate.middleware'
 import * as companyService from '../services/company.service'
 import * as eventService from '../services/event.service'
@@ -30,7 +30,7 @@ import {
  * endpoint requires a full organiser session.
  */
 function assertOrganiser(req: Request) {
-  if (req.auth?.type !== 'company') {
+  if (req.auth?.type !== 'company' && req.auth?.type !== 'super-admin') {
     throw forbidden('Dəstəkçi hesabı yalnız qeydiyyat skanı üçündür.')
   }
 }
@@ -41,6 +41,17 @@ export async function getOverview(req: Request, res: Response) {
 
 export async function listEvents(req: Request, res: Response) {
   res.json(await eventService.listEvents(await currentCompany(req)))
+}
+
+export async function listEventOptions(req: Request, res: Response) {
+  assertOrganiser(req)
+  res.json(await eventService.listEventOptions(await currentCompany(req)))
+}
+
+export async function getEvent(req: Request, res: Response) {
+  res.json(
+    await eventService.getEvent(await currentCompany(req), req.params.id),
+  )
 }
 
 export async function createEvent(req: Request, res: Response) {
@@ -196,17 +207,14 @@ export async function assignStand(req: Request, res: Response) {
 export async function publishStands(req: Request, res: Response) {
   assertOrganiser(req)
   const input = validate(publishStandsSchema, req.body)
-  res.json(
-    await standService.publishStands(await currentCompany(req), input.eventId),
-  )
+  res.json(await standService.publishStands(await currentCompany(req), input))
 }
 
 export async function listParticipants(req: Request, res: Response) {
+  const eventId = String(req.query.eventId ?? '').trim()
+  if (!eventId) throw badRequest('Tədbir ID-si tələb olunur.')
   res.json(
-    await companyService.listParticipants(
-      await currentCompany(req),
-      req.query.eventId as string,
-    ),
+    await companyService.listParticipants(await currentCompany(req), eventId),
   )
 }
 

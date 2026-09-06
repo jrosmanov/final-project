@@ -37,7 +37,8 @@ export function MyEventsPanel() {
   )
   const resolvedRegistrations = useMemo(() => data ?? [], [data])
   const activeRegistration = resolvedRegistrations.find(
-    ({ event }) => event.status === 'active',
+    ({ event, registration }) =>
+      event.status === 'active' && registration.ticketActive,
   )
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<MyEventsFilter>('all')

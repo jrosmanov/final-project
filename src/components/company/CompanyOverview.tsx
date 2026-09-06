@@ -73,9 +73,40 @@ export function CompanyOverview() {
   const pendingApplications = applications.filter(
     (application) => application.status === 'pending',
   ).length
-  const capacityPercent = Math.round(
-    (liveEvent.registered / liveEvent.capacity) * 100,
+  const approvedApplications = applications.filter(
+    (application) => application.status === 'approved',
   )
+  const checkedInApplications = approvedApplications.filter(
+    (application) => application.checkedIn,
+  ).length
+  const attendancePercent = approvedApplications.length
+    ? Math.round((checkedInApplications / approvedApplications.length) * 100)
+    : 0
+  const capacityPercent = liveEvent?.capacity
+    ? Math.round((liveEvent.registered / liveEvent.capacity) * 100)
+    : 0
+  const unusedSupporters = supporters.filter(
+    (supporter) => supporter.status === 'unused',
+  ).length
+  const draftEvents = events.filter((event) => event.status === 'draft').length
+  const operationItems = [
+    pendingApplications
+      ? [`${pendingApplications} müraciəti nəzərdən keçir`, 'Təsdiq gözləyir']
+      : null,
+    unusedSupporters
+      ? [`${unusedSupporters} dəstəkçi hesabını aktivləşdir`, 'Hələ istifadə edilməyib']
+      : null,
+    draftEvents
+      ? [`${draftEvents} qaralama tədbiri tamamla`, 'Dərcə hazır deyil']
+      : null,
+  ].filter((item): item is string[] => Boolean(item))
+  const eventDate = liveEvent
+    ? new Intl.DateTimeFormat('az-AZ', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(new Date(`${liveEvent.date}T12:00:00`))
+    : ''
 
   return (
     <section>
@@ -106,14 +137,14 @@ export function CompanyOverview() {
         <MetricCard
           label="Ümumi qeydiyyat"
           value={totalRegistered.toLocaleString('az-AZ')}
-          detail="+18.4%"
+          detail={`${events.length} tədbirdə`}
           icon={Ticket}
           tone="deep"
         />
         <MetricCard
           label="Gözləyən müraciət"
           value={String(pendingApplications)}
-          detail="2 yeni"
+          detail={`${applications.length} ümumi`}
           icon={UsersThree}
           tone="accent"
         />
@@ -122,14 +153,14 @@ export function CompanyOverview() {
           value={String(
             supporters.filter((item) => item.status === 'active').length,
           )}
-          detail="Onlayn"
+          detail={`${supporters.length} hesabdan`}
           icon={Scan}
           tone="cyan"
         />
         <MetricCard
           label="Orta iştirak göstəricisi"
-          value="84.6%"
-          detail="+6.2%"
+          value={`${attendancePercent}%`}
+          detail={`${checkedInApplications}/${approvedApplications.length} check-in`}
           icon={ChartLineUp}
           tone="brand"
         />
@@ -144,21 +175,23 @@ export function CompanyOverview() {
                 Aktiv tədbir
               </span>
               <span className="text-[10px] font-semibold text-white/48">
-                12–13 sentyabr 2026
+                {eventDate}
               </span>
             </div>
 
             <h3 className="mt-6 text-2xl font-bold tracking-[-0.045em] sm:text-3xl">
-              {liveEvent.title}
+              {liveEvent?.title ?? 'Aktiv tədbir yoxdur'}
             </h3>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[10px] text-white/58">
               <span className="flex items-center gap-1.5">
                 <MapPin className="text-cyan" size={15} weight="fill" />
-                {liveEvent.venue}
+                {liveEvent?.venue ?? 'Məkan təyin edilməyib'}
               </span>
               <span className="flex items-center gap-1.5">
                 <Clock className="text-cyan" size={15} weight="fill" />
-                Qapılar 09:00-da açılır
+                {liveEvent?.startTime
+                  ? `Başlama vaxtı ${liveEvent.startTime}`
+                  : 'Başlama vaxtı təyin edilməyib'}
               </span>
             </div>
 
@@ -170,10 +203,10 @@ export function CompanyOverview() {
                       Tutum istifadəsi
                     </p>
                     <p className="mt-1 text-xl font-bold">
-                      {liveEvent.registered}
+                      {liveEvent?.registered ?? 0}
                       <span className="text-sm font-medium text-white/42">
                         {' '}
-                        / {liveEvent.capacity}
+                        / {liveEvent?.capacity ?? 0}
                       </span>
                     </p>
                   </div>
@@ -215,23 +248,15 @@ export function CompanyOverview() {
           </div>
 
           <div className="mt-5 space-y-3">
-            {[
-              ['VIP müraciətlərini təsdiqlə', '8 müraciət gözləyir', true],
-              [
-                'Giriş heyəti linklərini paylaş',
-                '1 hesab aktivləşməyib',
-                false,
-              ],
-              ['Sponsor hesabatını yoxla', 'Saat 16:00-a qədər', false],
-            ].map(([title, detail, done]) => (
+            {operationItems.map(([title, detail]) => (
               <div
                 key={String(title)}
                 className="border-line/25 bg-canvas/55 flex items-start gap-3 rounded-2xl border p-3.5"
               >
                 <CheckCircle
-                  className={done ? 'text-accent' : 'text-muted/35'}
+                  className="text-muted/35"
                   size={19}
-                  weight={done ? 'fill' : 'regular'}
+                  weight="regular"
                 />
                 <div>
                   <p className="text-ink text-[11px] font-semibold">{title}</p>
@@ -239,6 +264,14 @@ export function CompanyOverview() {
                 </div>
               </div>
             ))}
+            {operationItems.length === 0 ? (
+              <div className="border-line/25 bg-canvas/55 rounded-2xl border p-4 text-center">
+                <CheckCircle className="text-accent mx-auto" size={22} weight="fill" />
+                <p className="text-ink mt-2 text-[11px] font-semibold">
+                  Təcili əməliyyat yoxdur
+                </p>
+              </div>
+            ) : null}
           </div>
         </article>
       </div>

@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -44,12 +44,12 @@ model User {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
-  registrations        Registration[]
-  personalStand        PersonalStand?
-  standAssignments     Stand[]
-  notifications        Notification[]
-  meetingsSent         MeetingRequest[] @relation("MeetingFrom")
-  meetingsReceived     MeetingRequest[] @relation("MeetingTo")
+  registrations    Registration[]
+  personalStand    PersonalStand?
+  standAssignments Stand[]
+  notifications    Notification[]
+  meetingsSent     MeetingRequest[] @relation("MeetingFrom")
+  meetingsReceived MeetingRequest[] @relation("MeetingTo")
 }
 
 enum CompanyPlan {
@@ -67,7 +67,7 @@ model Company {
   id            String        @id @default(cuid())
   name          String
   contactEmail  String
-  logoDataUrl   String        @default("")
+  logoDataUrl   String        @db.LongText
   industry      String        @default("")
   plan          CompanyPlan   @default(Free)
   username      String        @unique
@@ -84,7 +84,7 @@ model Company {
   phone       String @default("")
   website     String @default("")
   address     String @default("")
-  description String @default("")
+  description String @db.Text
 
   // Permissions granted by the super admin
   allowPaidTickets     Boolean @default(true)
@@ -145,18 +145,18 @@ model Event {
   location    String      @default("")
   hall        String      @default("")
   zone        String      @default("")
-  mapUrl      String      @default("")
+  mapUrl      String      @default("") @db.VarChar(2048)
   mapNote     String      @default("")
   price       String      @default("Ödənişsiz")
   priceAmount Float       @default(0)
   capacity    Int         @default(100)
 
-  description      String   @default("")
-  shortDescription String   @default("")
-  categories       String[] @default([])
-  bannerDataUrl    String   @default("")
-  bannerAlt        String   @default("")
-  organizerDetail  String   @default("")
+  description      String @db.Text
+  shortDescription String @default("")
+  categories       Json   @default("[]")
+  bannerDataUrl    String @db.LongText
+  bannerAlt        String @default("")
+  organizerDetail  String @default("")
 
   standAssignments Json? // [{ id, hall, count }]
 
@@ -189,7 +189,7 @@ model Speaker {
   event     Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   name      String
   role      String @default("")
-  avatarUrl String @default("")
+  avatarUrl String @db.LongText
   position  Int    @default(0)
 }
 
@@ -209,16 +209,27 @@ enum RegistrationStatus {
   completed
 }
 
+enum PaymentStatus {
+  not_required
+  paid
+}
+
 model Registration {
-  id      String @id @default(cuid())
-  eventId String
-  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  userId  String
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String      @id @default(cuid())
+  eventId      String
+  event        Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticketTierId String?
+  ticketTier   TicketTier? @relation(fields: [ticketTierId], references: [id], onDelete: SetNull)
 
   registrationType RegistrationType   @default(guest)
   status           RegistrationStatus @default(pending)
+  paymentStatus    PaymentStatus      @default(not_required)
+  paidAmount       Float              @default(0)
   ticketCode       String             @unique
+  qrToken          String             @unique @db.VarChar(64)
+  email            String?
   companyName      String             @default("")
   jobRole          String             @default("")
   checkedIn        Boolean            @default(false)
@@ -236,11 +247,12 @@ model TicketTier {
   name       String
   price      Float    @default(0)
   allocation Int      @default(0)
-  privileges String[] @default([])
+  privileges Json     @default("[]")
   active     Boolean  @default(true)
   createdAt  DateTime @default(now())
 
-  holders TicketHolder[]
+  holders       TicketHolder[]
+  registrations Registration[]
 }
 
 enum TicketDeliveryStatus {
@@ -305,7 +317,7 @@ model PersonalStand {
   companyName String   @default("")
   category    String   @default("Texnologiya")
   bio         String   @default("")
-  products    String[] @default([])
+  products    Json     @default("[]")
   website     String   @default("")
   linkedin    String   @default("")
   email       String   @default("")
@@ -352,9 +364,9 @@ enum NotificationKind {
 }
 
 model Notification {
-  id      String @id @default(cuid())
-  userId  String
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   kind      NotificationKind @default(event)
   title     String           @default("")

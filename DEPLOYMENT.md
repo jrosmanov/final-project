@@ -5,7 +5,7 @@ Bu layihə iki hissədən ibarətdir:
 | Hissə          | Yer         | Texnologiya                          |
 | -------------- | ----------- | ------------------------------------ |
 | Frontend (SPA) | layihə kökü | React 19 + Vite + TypeScript         |
-| Backend (API)  | `server/`   | Node + Express + Prisma + PostgreSQL |
+| Backend (API)  | `server/`   | Node + Express + Prisma + MySQL      |
 
 Bütün simulyasiya məlumatları silinib. Tədbirlər, stendlər, biletlər,
 iştirakçılar və bildirişlər indi bazadan gəlir.
@@ -23,7 +23,8 @@ iştirakçılar və bildirişlər indi bazadan gəlir.
 
 Hesab yaratma zənciri belədir:
 
-1. **Super admin** yeganə hazır hesabdır (seed skripti yaradır).
+1. **Super admin** seed skripti tərəfindən yaradılır; təqdimat üçün demo hesablar
+   və əlaqəli tədbir məlumatları da əlavə olunur.
 2. Super admin `/super-admin/companies` bölməsindən **təşkilatçı (admin)**
    hesabları yaradır. Login ID və şifrə ekranda bir dəfə göstərilir.
 3. Təşkilatçı öz panelindən **dəstəkçi** hesabları yaradır.
@@ -33,22 +34,22 @@ Hesab yaratma zənciri belədir:
 
 ## 2. Lokal işə salma
 
-### 2.1 PostgreSQL
+### 2.1 MySQL
 
-Lokal Postgres qurun və boş baza yaradın:
+Lokal MySQL qurun və boş baza yaradın:
 
 ```bash
-createdb temas
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS temas;"
 ```
 
 ### 2.2 Backend
 
 ```bash
 cd server
-cp .env.example .env        # DATABASE_URL, JWT_SECRET, SUPER_ADMIN_* dəyərlərini doldurun
+cp .env.example .env        # DATABASE_URL, JWT_SECRET, JWT_REFRESH_SECRET və SUPER_ADMIN_* dəyərlərini doldurun
 npm install
 npx prisma db push          # sxemi bazaya tətbiq edir
-npm run seed                # YALNIZ super admin hesabını yaradır
+npm run seed                # super admin və əlaqəli demo məlumatları yaradır
 npm run dev                 # http://localhost:4000
 ```
 
@@ -72,25 +73,27 @@ npm run dev                 # http://localhost:5173
 ## 3. Render deploy
 
 Layihədə hazır `render.yaml` var. Render → **New → Blueprint** seçib reponu
-qoşun. Blueprint üç resurs yaradır:
+qoşun. Blueprint iki servis yaradır:
 
-- `temas-db` — PostgreSQL
 - `temas-api` — backend (Node)
 - `temas-web` — frontend (statik sayt)
 
 ### 3.1 Deploy-dan əvvəl mütləq təyin edin
 
-Render panelində `temas-api` servisində bu dəyəri özünüz yazın:
+Render panelində `temas-api` servisində bu dəyərləri özünüz yazın:
 
 - `SUPER_ADMIN_PASSWORD` — güclü şifrə seçin (blueprint-də `sync: false` olaraq
   qeyd olunub, yəni Render onu sizdən soruşacaq).
+- `DATABASE_URL` — ayrıca əlçatan MySQL serverinin connection string-i
+  (`mysql://USER:PASSWORD@HOST:3306/temas`). `localhost` Render daxilində sizin
+  lokal kompüterinizi göstərmir.
 
 İstəsəniz `SUPER_ADMIN_USERNAME` dəyərini də dəyişin (default: `superadmin`).
 
 Qalan dəyişənlər avtomatik doldurulur:
 
-- `DATABASE_URL` — bazadan
 - `JWT_SECRET` — Render təsadüfi yaradır
+- `JWT_REFRESH_SECRET` — access token secret-indən ayrı, Render tərəfindən yaradılır
 - `CORS_ORIGIN` — frontend servisinin ünvanından
 - `VITE_API_BASE_URL` — backend servisinin ünvanından
 
@@ -102,9 +105,10 @@ Qalan dəyişənlər avtomatik doldurulur:
 npm install && npm run build && npx prisma db push --accept-data-loss && npm run seed:prod
 ```
 
-Yəni hər deploy-da sxem bazaya tətbiq olunur və super admin hesabı
-yenilənir. Seed skripti **mövcud məlumatları silmir** — yalnız super admini
-yaradır/yeniləyir (silmək üçün `RESET_DATA=true` lazımdır).
+Yəni hər deploy-da sxem bazaya tətbiq olunur, super admin yenilənir və demo
+məlumatları təzələnir. Seed skripti real istifadəçi məlumatlarını silmir; yalnız
+`demo-` prefiksli öz qeydlərini yenidən qurur (`RESET_DATA=true` isə bütün
+qeyri-super-admin məlumatlarını silir).
 
 ### 3.3 Deploy-dan sonra
 
@@ -114,8 +118,8 @@ yaradır/yeniləyir (silmək üçün `RESET_DATA=true` lazımdır).
    təyin etdiyiniz məlumatlarla daxil olun.
 3. İlk təşkilatçı hesabını yaradın.
 
-> **Qeyd (Render free plan):** pulsuz PostgreSQL 90 gün sonra silinir və
-> pulsuz web servis 15 dəqiqə passivlikdən sonra yuxuya gedir (ilk sorğu
+> **Qeyd (Render free plan):** pulsuz web servis 15 dəqiqə passivlikdən sonra
+> yuxuya gedir (ilk sorğu
 > ~30 saniyə gecikir). Real istifadə üçün ödənişli plana keçin.
 
 ---

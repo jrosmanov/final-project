@@ -2,89 +2,83 @@ import {
   ArrowUpRight,
   ChartBar,
   ChartLineUp,
-  DownloadSimple,
   Eye,
   Handshake,
   Scan,
   UsersThree,
 } from '@phosphor-icons/react'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
-
-const flowData = [
-  { time: '09:00', visitors: 34 },
-  { time: '10:00', visitors: 72 },
-  { time: '11:00', visitors: 91 },
-  { time: '12:00', visitors: 68 },
-  { time: '13:00', visitors: 45 },
-  { time: '14:00', visitors: 82 },
-  { time: '15:00', visitors: 96 },
-  { time: '16:00', visitors: 76 },
-]
-
-const sources = [
-  { label: 'LinkedIn', value: 38, color: '#041780' },
-  { label: 'Partnyor şəbəkəsi', value: 27, color: '#0038a1' },
-  { label: 'E-poçt kampaniyası', value: 21, color: '#059fd2' },
-  { label: 'Birbaşa keçid', value: 14, color: '#52d2e3' },
-]
-
-const sponsors = [
-  { name: 'PASHA Technology', leads: 184, visits: 426, rate: '43.2%' },
-  { name: 'Azercell', leads: 156, visits: 389, rate: '40.1%' },
-  { name: 'ABB Innovation', leads: 121, visits: 318, rate: '38.1%' },
-]
+import { useCompanyPortal } from '@/hooks/useCompanyPortal'
 
 export function CompanyAnalytics() {
   useDocumentTitle('Analitika | Şirkət paneli')
+  const { analytics } = useCompanyPortal()
+  const total = analytics?.totalRegistrations ?? 0
+  const maxRegistered = Math.max(
+    1,
+    ...(analytics?.perEvent.map((event) => event.registered) ?? [1]),
+  )
+  const flowData = (analytics?.perEvent ?? []).map((event) => ({
+    time: event.title,
+    visitors: Math.max(4, (event.registered / maxRegistered) * 100),
+    count: event.registered,
+  }))
+  const sources = [
+    { label: 'Təsdiqlənib', value: analytics?.approved ?? 0, color: '#041780' },
+    { label: 'Gözləyir', value: analytics?.pending ?? 0, color: '#059fd2' },
+    { label: 'Check-in', value: analytics?.checkedIn ?? 0, color: '#52d2e3' },
+  ]
+  const eventResults = (analytics?.perEvent ?? []).map((event) => ({
+    name: event.title,
+    leads: event.registered,
+    visits: event.capacity,
+    rate: event.capacity
+      ? `${((event.registered / event.capacity) * 100).toFixed(1)}%`
+      : '0%',
+  }))
 
   return (
     <section>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-accent text-[10px] font-bold tracking-[0.14em] uppercase">
-            1–30 avqust 2026
+            Canlı backend məlumatları
           </p>
           <h2 className="text-ink mt-2 text-3xl font-bold tracking-[-0.055em] sm:text-4xl">
             Tədbir performansı
           </h2>
           <p className="text-muted mt-2 max-w-[66ch] text-sm leading-6">
-            Qeydiyyatın iştiraka çevrilməsini, ziyarətçi axınını və sponsor
-            nəticələrini izləyin.
+            Qeydiyyat, faktiki iştirak, tutum və gəlir göstəricilərini izləyin.
           </p>
         </div>
-        <button
-          type="button"
-          className="border-line/40 bg-surface text-ink hover:border-accent flex min-h-11 w-fit items-center gap-2 rounded-xl border px-4 text-xs font-bold transition-colors"
-        >
-          <DownloadSimple size={17} weight="bold" />
-          Hesabatı endir
-        </button>
       </div>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
             label: 'Qeydiyyat',
-            value: '1,284',
-            change: '+18.4%',
+            value: String(total),
+            change: `${analytics?.pending ?? 0} gözləyir`,
             icon: UsersThree,
           },
           {
             label: 'Faktiki iştirak',
-            value: '1,086',
-            change: '84.6%',
+            value: String(analytics?.checkedIn ?? 0),
+            change: total
+              ? `${(((analytics?.checkedIn ?? 0) / total) * 100).toFixed(1)}%`
+              : '0%',
             icon: Scan,
           },
           {
-            label: 'Sponsor stend ziyarəti',
-            value: '3,842',
-            change: '+24.1%',
+            label: 'Ümumi tutum',
+            value: String(analytics?.capacity ?? 0),
+            change: `${analytics?.liveEvents ?? 0} canlı tədbir`,
             icon: Eye,
           },
           {
-            label: 'Toplanmış lead',
-            value: '761',
-            change: '+12.8%',
+            label: 'Gəlir',
+            value: `₼${(analytics?.revenue ?? 0).toLocaleString('az')}`,
+            change: `₼${(analytics?.commission ?? 0)} komissiya`,
             icon: Handshake,
           },
         ].map(({ label, value, change, icon: Icon }) => (
@@ -114,20 +108,20 @@ export function CompanyAnalytics() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-accent text-[9px] font-bold tracking-[0.12em] uppercase">
-                Saatlıq dinamika
+                Tədbirlər üzrə dinamika
               </p>
               <h3 className="text-ink mt-1 text-lg font-bold">
-                Ziyarətçi axını
+                Qeydiyyat sayı
               </h3>
             </div>
             <span className="border-cyan/30 bg-cyan/10 text-brand dark:text-cyan rounded-full border px-3 py-1.5 text-[9px] font-bold">
-              Pik: 15:00
+              {analytics?.perEvent.length ?? 0} tədbir
             </span>
           </div>
 
           <div
             className="mt-8 flex h-64 items-end gap-2 sm:gap-3"
-            aria-label="Saatlıq ziyarətçi axını qrafiki"
+            aria-label="Tədbirlər üzrə qeydiyyat qrafiki"
           >
             {flowData.map((item) => (
               <div
@@ -136,7 +130,7 @@ export function CompanyAnalytics() {
               >
                 <div className="relative flex flex-1 items-end justify-center">
                   <span className="text-brand dark:text-cyan absolute -top-1 hidden -translate-y-full text-[8px] font-bold group-hover:block">
-                    {item.visitors}
+                    {item.count}
                   </span>
                   <div
                     className="from-brand to-cyan hover:from-accent w-full max-w-10 rounded-t-lg bg-gradient-to-t transition-[filter,transform] hover:-translate-y-1 hover:brightness-110"
@@ -155,10 +149,10 @@ export function CompanyAnalytics() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-accent text-[9px] font-bold tracking-[0.12em] uppercase">
-                Kanal analizi
+                Status analizi
               </p>
               <h3 className="text-ink mt-1 text-lg font-bold">
-                Qeydiyyat mənbələri
+                Qeydiyyat vəziyyəti
               </h3>
             </div>
             <ChartLineUp className="text-accent" size={24} weight="duotone" />
@@ -167,7 +161,7 @@ export function CompanyAnalytics() {
           <div className="company-donut mx-auto mt-7 grid size-40 place-items-center rounded-full">
             <div className="bg-surface grid size-24 place-items-center rounded-full shadow-[0_0_0_1px_rgba(5,159,210,0.12)]">
               <span className="text-center">
-                <span className="text-ink block text-xl font-bold">1,284</span>
+                <span className="text-ink block text-xl font-bold">{total}</span>
                 <span className="text-muted block text-[8px]">qeydiyyat</span>
               </span>
             </div>
@@ -184,7 +178,7 @@ export function CompanyAnalytics() {
                   style={{ backgroundColor: source.color }}
                 />
                 <span className="text-muted flex-1">{source.label}</span>
-                <span className="text-ink font-bold">{source.value}%</span>
+                <span className="text-ink font-bold">{source.value}</span>
               </div>
             ))}
           </div>
@@ -195,10 +189,10 @@ export function CompanyAnalytics() {
         <div className="border-line/25 flex items-center justify-between border-b p-5 sm:p-6">
           <div>
             <p className="text-accent text-[9px] font-bold tracking-[0.12em] uppercase">
-              Tərəfdaş nəticələri
+              Tədbir nəticələri
             </p>
             <h3 className="text-ink mt-1 text-lg font-bold">
-              Sponsor hesabatı
+              Tutum və qeydiyyat
             </h3>
           </div>
           <span className="bg-accent/10 text-brand dark:text-cyan grid size-10 place-items-center rounded-xl">
@@ -210,23 +204,23 @@ export function CompanyAnalytics() {
           <table className="w-full min-w-[620px] border-collapse text-left">
             <thead>
               <tr className="text-muted text-[9px] font-bold tracking-[0.1em] uppercase">
-                <th className="px-5 py-4 sm:px-6">Sponsor</th>
-                <th className="px-5 py-4">Stend ziyarəti</th>
-                <th className="px-5 py-4">Toplanan lead</th>
-                <th className="px-5 py-4 sm:px-6">Konversiya</th>
+                <th className="px-5 py-4 sm:px-6">Tədbir</th>
+                <th className="px-5 py-4">Tutum</th>
+                <th className="px-5 py-4">Qeydiyyat</th>
+                <th className="px-5 py-4 sm:px-6">Dolma faizi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgb(var(--color-line)/0.2)]">
-              {sponsors.map((sponsor) => (
-                <tr key={sponsor.name} className="text-[10px]">
+              {eventResults.map((result) => (
+                <tr key={result.name} className="text-[10px]">
                   <td className="text-ink px-5 py-4 font-bold sm:px-6">
-                    {sponsor.name}
+                    {result.name}
                   </td>
-                  <td className="text-muted px-5 py-4">{sponsor.visits}</td>
-                  <td className="text-muted px-5 py-4">{sponsor.leads}</td>
+                  <td className="text-muted px-5 py-4">{result.visits}</td>
+                  <td className="text-muted px-5 py-4">{result.leads}</td>
                   <td className="px-5 py-4 sm:px-6">
                     <span className="border-cyan/35 bg-cyan/10 text-brand dark:text-cyan rounded-full border px-2.5 py-1 font-bold">
-                      {sponsor.rate}
+                      {result.rate}
                     </span>
                   </td>
                 </tr>

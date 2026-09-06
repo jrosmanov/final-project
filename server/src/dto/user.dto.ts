@@ -3,13 +3,46 @@ import type { Event, PersonalStand, Registration, User } from '@prisma/client'
 import { formatDateLabel } from '../utils/format.util'
 import { initialsOf } from '../utils/id.util'
 
-export type UserWithRelations = User & {
-  personalStand?: PersonalStand | null
-  registrations?: (Registration & { event?: Event | null })[]
+type PublicUserFields = Pick<
+  User,
+  | 'id'
+  | 'name'
+  | 'username'
+  | 'age'
+  | 'role'
+  | 'bio'
+  | 'company'
+  | 'location'
+  | 'linkedin'
+  | 'github'
+  | 'instagram'
+  | 'facebook'
+>
+
+type PublicRegistrationFields = Pick<
+  Registration,
+  'registrationType' | 'status' | 'checkedIn'
+> & {
+  event?: Pick<Event, 'slug' | 'title' | 'date' | 'endDate' | 'venue'> | null
+}
+
+export type UserWithRelations = PublicUserFields & {
+  personalStand?: Pick<
+    PersonalStand,
+    'standNumber' | 'companyName' | 'hall' | 'category'
+  > | null
+  registrations?: PublicRegistrationFields[]
 }
 
 /** PublicUserProfile shape. */
 export function toPublicUser(user: UserWithRelations) {
+  const approvedParticipant = (user.registrations ?? []).some(
+    (registration) =>
+      registration.registrationType === 'participant' &&
+      (registration.status === 'approved' ||
+        registration.status === 'completed'),
+  )
+
   return {
     id: user.id,
     name: user.name,
@@ -20,7 +53,8 @@ export function toPublicUser(user: UserWithRelations) {
     company: user.company,
     location: user.location,
     bio: user.bio,
-    portalRole: user.portalRole,
+    // Approval is the source of truth; pending applications grant no access.
+    portalRole: approvedParticipant ? 'participant' : 'guest',
     socials: {
       linkedin: user.linkedin,
       github: user.github,

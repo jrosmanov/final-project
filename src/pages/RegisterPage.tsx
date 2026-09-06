@@ -65,7 +65,7 @@ export function RegisterPage() {
 
     setPending(true)
     try {
-      await register({
+      const account = await register({
         nameSurname: values.nameSurname.trim(),
         username: values.username.trim(),
         password: values.password,
@@ -78,7 +78,9 @@ export function RegisterPage() {
         facebook: values.facebook.trim(),
       })
       setSubmitted(true)
-      void navigate(`/${values.username.trim()}/dashboard`, { replace: true })
+      const username =
+        account.type === 'user' ? account.username : values.username.trim()
+      void navigate(`/${username}/dashboard`, { replace: true })
     } catch (caught) {
       setServerError(
         caught instanceof ApiError

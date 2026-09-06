@@ -44,6 +44,10 @@ export async function listEvents(_req: Request, res: Response) {
   res.json(await adminService.listAllEvents())
 }
 
+export async function getEvent(req: Request, res: Response) {
+  res.json(await adminService.getEvent(req.params.id))
+}
+
 export async function listParticipants(_req: Request, res: Response) {
   res.json(await adminService.listAllParticipants())
 }

@@ -1,0 +1,67 @@
+import { z } from 'zod'
+
+/** Canonical values accepted for user profiles and event applications. */
+export const professionalRoleValues = [
+  'Developer',
+  'Frontend Developer',
+  'Backend Developer',
+  'Full Stack Developer',
+  'Mobile Developer',
+  'Software Engineer',
+  'DevOps Engineer',
+  'Cloud Engineer',
+  'Cybersecurity Specialist',
+  'Penetration Tester',
+  'SOC Analyst',
+  'Security Engineer',
+  'Network Engineer',
+  'System Administrator',
+  'Database Administrator',
+  'Data Analyst',
+  'Data Scientist',
+  'Data Engineer',
+  'Machine Learning Engineer',
+  'AI Engineer',
+  'QA Engineer',
+  'QA Automation Engineer',
+  'Product Manager',
+  'Project Manager',
+  'Business Analyst',
+  'UX Designer',
+  'UI/UX Designer',
+  'Graphic Designer',
+  'Product Designer',
+  'Marketing Specialist',
+  'Digital Marketing Specialist',
+  'Sales Specialist',
+  'Business Development Manager',
+  'HR Specialist',
+  'Recruiter',
+  'Founder',
+  'Co-Founder',
+  'Startup Founder',
+  'CEO',
+  'CTO',
+  'CIO',
+  'COO',
+  'Student',
+  'Researcher',
+  'Teacher / Instructor',
+  'Consultant',
+  'Entrepreneur',
+  'Investor',
+  'PM',
+  'Designer',
+  'Other',
+] as const
+
+export const professionalRoleSchema = z.enum(professionalRoleValues, {
+  errorMap: () => ({ message: 'Dəstəklənən ixtisas rolunu seçin.' }),
+})
+
+/** Values written by the former three-card role picker. */
+export const legacyProfessionalRoleSchema = z.enum([
+  'developer',
+  'pm',
+  'designer',
+])

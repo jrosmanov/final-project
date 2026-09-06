@@ -46,6 +46,7 @@ import { CompanyTickets } from '@/components/company/CompanyTickets'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import type { PlatformModules } from '@/context/PlatformSettingsContext'
 import { SuperAdminProvider } from '@/context/SuperAdminProvider'
+import { CompanyPortalProvider } from '@/context/CompanyPortalProvider'
 import { useAuth } from '@/hooks/useAuth'
 import { SuperAdminLoginPage } from '@/pages/SuperAdminLoginPage'
 import type {
@@ -56,6 +57,9 @@ import type {
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { usePlatformSettings } from '@/hooks/usePlatformSettings'
 import { useSuperAdmin } from '@/hooks/useSuperAdmin'
+import { useApiResource } from '@/hooks/useApiResource'
+import { superAdminApi } from '@/services/api'
+import type { PublicUserProfile } from '@/data/publicUsers'
 
 interface NavItem {
   to: string
@@ -92,39 +96,9 @@ const navigation: NavItem[] = [
   },
 ]
 
-const platformUsers = [
-  {
-    id: 'USR-2048',
-    name: 'Aynur Rəhimova',
-    email: 'aynur@innovate.az',
-    role: 'Participant',
-    state: 'Aktiv',
-  },
-  {
-    id: 'USR-1834',
-    name: 'Orxan Məmmədov',
-    email: 'orxan@atltech.az',
-    role: 'Guest',
-    state: 'Aktiv',
-  },
-  {
-    id: 'USR-1207',
-    name: 'Nigar Abbasova',
-    email: 'nigar@caspianlab.az',
-    role: 'Admin',
-    state: 'Aktiv',
-  },
-  {
-    id: 'SUP-1042',
-    name: 'Tural Əliyev',
-    email: 'tural@gate.team',
-    role: 'Supporter',
-    state: 'Aktiv',
-  },
-] as const
-
 function SuperAdminShell() {
   const { companies, selectedCompany, selectCompany } = useSuperAdmin()
+  const { account } = useAuth()
 
   return (
     <div className="super-admin-shell min-h-[100dvh] bg-[#f5f8ff] text-[#041780] dark:bg-[#020a32] dark:text-white">
@@ -180,8 +154,12 @@ function SuperAdminShell() {
         </nav>
         <div className="p-5">
           <div className="border-t border-white/10 pt-5">
-            <p className="text-xs font-semibold text-white">Emin Novruzov</p>
-            <p className="mt-1 text-[10px] text-white/42">admin@ebilet.store</p>
+            <p className="text-xs font-semibold text-white">
+              {account?.type === 'super-admin' ? account.name : 'Super Admin'}
+            </p>
+            <p className="mt-1 text-[10px] text-white/42">
+              {account?.type === 'super-admin' ? `@${account.username}` : ''}
+            </p>
           </div>
         </div>
       </aside>
@@ -396,7 +374,9 @@ function CompanyWorkspace({ children }: { children: ReactNode }) {
           şirkət admininin girişi bağlıdır.
         </div>
       ) : null}
-      {children}
+      <CompanyPortalProvider companyId={selectedCompany.id}>
+        {children}
+      </CompanyPortalProvider>
     </section>
   )
 }
@@ -422,35 +402,49 @@ function CompanyAvatar({ company }: { company: ManagedCompany }) {
   )
 }
 
-const metricCards = [
-  {
-    label: 'Aktiv tədbirlər',
-    value: '184',
-    delta: '+12 bu ay',
-    icon: CalendarDots,
-  },
-  {
-    label: 'Platform istifadəçiləri',
-    value: '24,860',
-    delta: '+8.4%',
-    icon: UsersThree,
-  },
-  {
-    label: 'Yaradılmış QR badge',
-    value: '18,942',
-    delta: '76% istifadə',
-    icon: QrCode,
-  },
-  {
-    label: 'PDF göndərişləri',
-    value: '31,205',
-    delta: '99.8% çatdırılıb',
-    icon: Receipt,
-  },
-]
-
 function PlatformOverview() {
   useDocumentTitle('Platform icmalı | eBilet Super Admin')
+  const {
+    data: stats,
+    loading,
+    error,
+  } = useApiResource((signal) => superAdminApi.stats(signal), [])
+  const summaryBars = [
+    { label: 'Tədbirlər', value: stats?.events ?? 0 },
+    { label: 'İstifadəçilər', value: stats?.users ?? 0 },
+    { label: 'Qeydiyyatlar', value: stats?.registrations ?? 0 },
+    { label: 'Stendlər', value: stats?.stands ?? 0 },
+  ]
+  const largestSummaryValue = Math.max(
+    1,
+    ...summaryBars.map((item) => item.value),
+  )
+  const metricCards = [
+    {
+      label: 'Tədbirlər',
+      value: String(stats?.events ?? 0),
+      delta: `${stats?.companies ?? 0} təşkilatçı`,
+      icon: CalendarDots,
+    },
+    {
+      label: 'Platform istifadəçiləri',
+      value: String(stats?.users ?? 0),
+      delta: `${stats?.registrations ?? 0} qeydiyyat`,
+      icon: UsersThree,
+    },
+    {
+      label: 'Qeydiyyatlar',
+      value: String(stats?.registrations ?? 0),
+      delta: 'Canlı bazadan',
+      icon: QrCode,
+    },
+    {
+      label: 'Stendlər',
+      value: String(stats?.stands ?? 0),
+      delta: `${stats?.supporters ?? 0} dəstəkçi`,
+      icon: Receipt,
+    },
+  ]
   return (
     <>
       <SectionHeading
@@ -490,53 +484,47 @@ function PlatformOverview() {
           <div className="flex items-start justify-between gap-5">
             <div>
               <p className="text-[10px] font-bold tracking-[0.16em] text-[#52d2e3] uppercase">
-                7 günlük trafik
+                Canlı verilənlər bazası
               </p>
               <h3 className="mt-1 text-xl font-bold">
-                Qeydiyyat → faktiki iştirak
+                Platform resurslarının bölgüsü
               </h3>
             </div>
             <span className="rounded-full border border-[#52d2e3]/30 bg-[#52d2e3]/10 px-3 py-1.5 text-[10px] font-semibold text-[#52d2e3]">
-              68.4% conversion
+              {stats?.registrations ?? 0} qeydiyyat
             </span>
           </div>
-          <div className="mt-8 grid h-56 grid-cols-7 items-end gap-3 border-b border-white/12 px-1">
-            {[42, 58, 51, 76, 66, 88, 96].map((height, index) => (
-              <div
-                key={height}
-                className="flex h-full items-end justify-center gap-1"
-              >
-                <span
-                  className="w-2.5 rounded-t-full bg-white/18"
-                  style={{ height: `${Math.min(height + 5, 100)}%` }}
-                />
-                <span
-                  className="w-2.5 rounded-t-full bg-[#52d2e3]"
-                  style={{ height: `${height * 0.68}%` }}
-                />
-                <span className="sr-only">Gün {index + 1}</span>
+          <div className="mt-8 space-y-5">
+            {summaryBars.map((item) => (
+              <div key={item.label}>
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span className="text-white/68">{item.label}</span>
+                  <span className="font-bold text-[#52d2e3]">{item.value}</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-[#52d2e3]"
+                    style={{
+                      width: `${Math.max(4, (item.value / largestSummaryValue) * 100)}%`,
+                    }}
+                  />
+                </div>
               </div>
             ))}
-          </div>
-          <div className="mt-4 flex items-center gap-5 text-[10px] text-white/55">
-            <span className="flex items-center gap-2">
-              <i className="size-2 rounded-full bg-white/25" />
-              Qeydiyyat
-            </span>
-            <span className="flex items-center gap-2">
-              <i className="size-2 rounded-full bg-[#52d2e3]" />
-              İştirak
-            </span>
           </div>
         </section>
         <section className="rounded-3xl border border-[#041780]/10 bg-white p-6 dark:border-white/10 dark:bg-white/[0.055]">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[10px] font-bold tracking-[0.16em] text-[#059fd2] uppercase">
-                Sistem sağlamlığı
+                Backend əlaqəsi
               </p>
               <h3 className="mt-1 text-xl font-bold">
-                Bütün xidmətlər işləyir
+                {loading
+                  ? 'Yoxlanılır'
+                  : error
+                    ? 'Əlaqə xətası'
+                    : 'API və MySQL işləyir'}
               </h3>
             </div>
             <span className="grid size-11 place-items-center rounded-full bg-[#52d2e3]/18 text-[#0038a1] dark:text-[#52d2e3]">
@@ -545,11 +533,15 @@ function PlatformOverview() {
           </div>
           <div className="mt-7 space-y-4">
             {[
-              'QR check-in servisi',
-              'PDF generator',
-              'Bildiriş növbəsi',
-              'Ödəniş reconciliation',
-            ].map((item) => (
+              [
+                'REST API',
+                error ? 'Xəta' : loading ? 'Yoxlanılır' : 'Operational',
+              ],
+              [
+                'MySQL məlumat qatı',
+                error ? 'Xəta' : loading ? 'Yoxlanılır' : 'Operational',
+              ],
+            ].map(([item, status]) => (
               <div
                 key={item}
                 className="flex items-center justify-between border-b border-[#041780]/8 pb-3 text-xs last:border-0 dark:border-white/8"
@@ -557,10 +549,15 @@ function PlatformOverview() {
                 <span className="font-medium">{item}</span>
                 <span className="flex items-center gap-2 text-[10px] text-[#0038a1] dark:text-[#52d2e3]">
                   <i className="size-2 rounded-full bg-[#52d2e3]" />
-                  Operational
+                  {status}
                 </span>
               </div>
             ))}
+            {error ? (
+              <p className="rounded-xl bg-red-500/8 p-3 text-[10px] text-red-600 dark:text-red-300">
+                {error}
+              </p>
+            ) : null}
           </div>
         </section>
       </div>
@@ -1065,6 +1062,10 @@ function PermissionToggle({
 function FinancialsPanel() {
   useDocumentTitle('Maliyyə | eBilet Super Admin')
   const { selectedCompany, updateCompanyPermissions } = useSuperAdmin()
+  const { data: financials } = useApiResource(
+    (signal) => superAdminApi.financials(signal),
+    [],
+  )
   const [commission, setCommission] = useState(
     selectedCompany.permissions.commissionRate,
   )
@@ -1080,9 +1081,18 @@ function FinancialsPanel() {
       />
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          ['Ümumi tədbir gəliri', '₼284,720'],
-          ['Platform mənfəəti', '₼9,111'],
-          ['Növbəti payout', '₼46,880'],
+          [
+            'Ümumi tədbir gəliri',
+            `₼${(financials?.totals.revenue ?? 0).toLocaleString('az')}`,
+          ],
+          [
+            'Platform mənfəəti',
+            `₼${(financials?.totals.commission ?? 0).toLocaleString('az')}`,
+          ],
+          [
+            'Təşkilatçı payı',
+            `₼${((financials?.totals.revenue ?? 0) - (financials?.totals.commission ?? 0)).toLocaleString('az')}`,
+          ],
         ].map(([label, value], index) => (
           <article
             key={label}
@@ -1099,7 +1109,7 @@ function FinancialsPanel() {
             <p
               className={`mt-2 text-[10px] ${index === 1 ? 'text-[#52d2e3]' : 'text-[#059fd2]'}`}
             >
-              {index === 2 ? '4 sentyabr 2026' : '+12.8% ötən aya nisbətən'}
+              Canlı maliyyə hesablaması
             </p>
           </article>
         ))}
@@ -1159,23 +1169,22 @@ function FinancialsPanel() {
                 </tr>
               </thead>
               <tbody>
-                {[
-                  ['Baku Future Forum', '04 sen 2026', '₼24,200'],
-                  ['Caspian Event Lab', '06 sen 2026', '₼14,680'],
-                  ['AgroVision MMC', '10 sen 2026', '₼8,000'],
-                ].map((row) => (
+                {(financials?.rows ?? []).map((row) => (
                   <tr
-                    key={row[0]}
+                    key={row.companyId}
                     className="border-t border-[#041780]/7 dark:border-white/7"
                   >
-                    <td className="px-5 py-4 font-semibold">{row[0]}</td>
+                    <td className="px-5 py-4 font-semibold">{row.company}</td>
                     <td className="px-5 py-4 text-[#041780]/50 dark:text-white/45">
-                      {row[1]}
+                      {row.events} tədbir
                     </td>
-                    <td className="px-5 py-4 font-bold">{row[2]}</td>
+                    <td className="px-5 py-4 font-bold">
+                      ₼{row.revenue.toLocaleString('az')}
+                    </td>
                     <td className="px-5 py-4">
                       <span className="rounded-full bg-[#52d2e3]/16 px-2.5 py-1 text-[9px] font-bold text-[#0038a1] dark:text-[#52d2e3]">
-                        Planlaşdırılıb
+                        {row.commissionRate}% · ₼
+                        {row.commission.toLocaleString('az')}
                       </span>
                     </td>
                   </tr>
@@ -1191,26 +1200,48 @@ function FinancialsPanel() {
 
 function UsersPanel() {
   useDocumentTitle('İstifadəçilər | eBilet Super Admin')
-  const { companies, recordAudit } = useSuperAdmin()
+  const { companies } = useSuperAdmin()
+  const { data: loadedUsers, setData: setLoadedUsers } = useApiResource<
+    PublicUserProfile[]
+  >((signal) => superAdminApi.users(signal), [])
+  const { data: loadedSupporters } = useApiResource(
+    (signal) => superAdminApi.supporters(signal),
+    [],
+  )
   const [query, setQuery] = useState('')
-  const [banned, setBanned] = useState<string[]>([])
   const results = useMemo(
     () =>
       [
-        ...platformUsers,
+        ...(loadedUsers ?? []).map((user) => ({
+          id: user.id,
+          name: user.name,
+          email: user.username,
+          role: user.role,
+          state: user.portalRole === 'participant' ? 'İştirakçı' : 'Qonaq',
+          kind: 'user' as const,
+        })),
         ...companies.map((company) => ({
           id: company.id,
           name: company.name,
           email: company.contactEmail,
           role: 'Company Admin',
           state: company.status === 'active' ? 'Aktiv' : 'Dayandırılıb',
+          kind: 'company' as const,
+        })),
+        ...(loadedSupporters ?? []).map((supporter) => ({
+          id: supporter.id,
+          name: supporter.name,
+          email: supporter.email,
+          role: 'Supporter',
+          state: supporter.status === 'active' ? 'Aktiv' : 'İstifadə olunmayıb',
+          kind: 'supporter' as const,
         })),
       ].filter((user) =>
         `${user.name} ${user.email} ${user.id} ${user.role}`
           .toLocaleLowerCase('az')
           .includes(query.toLocaleLowerCase('az')),
       ),
-    [companies, query],
+    [companies, loadedSupporters, loadedUsers, query],
   )
   return (
     <>
@@ -1242,7 +1273,6 @@ function UsersPanel() {
             </thead>
             <tbody>
               {results.map((user) => {
-                const isBanned = banned.includes(user.id)
                 return (
                   <tr
                     key={user.id}
@@ -1263,45 +1293,43 @@ function UsersPanel() {
                       {user.id}
                     </td>
                     <td className="px-5 py-4">
-                      <span
-                        className={
-                          isBanned
-                            ? 'text-red-600 dark:text-red-300'
-                            : 'text-[#0038a1] dark:text-[#52d2e3]'
-                        }
-                      >
-                        {isBanned ? 'Bloklanıb' : user.state}
+                      <span className={'text-[#0038a1] dark:text-[#52d2e3]'}>
+                        {user.state}
                       </span>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
                         <Link
-                          to={`/dashboard/users/${user.id}`}
+                          to={
+                            user.kind === 'user'
+                              ? `/users/${user.id}`
+                              : '/super-admin/companies'
+                          }
                           className="min-h-9 rounded-xl border border-[#041780]/12 px-3 py-2 text-[10px] font-semibold hover:border-[#059fd2] dark:border-white/12"
                         >
                           Profil
                         </Link>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBanned((current) => {
-                              recordAudit({
-                                action: isBanned
-                                  ? 'İstifadəçi blokdan çıxarıldı'
-                                  : 'İstifadəçi bloklandı',
-                                actor: 'Super Admin',
-                                target: user.name,
-                                level: 'Təhlükəsizlik',
-                              })
-                              return isBanned
-                                ? current.filter((id) => id !== user.id)
-                                : [...current, user.id]
-                            })
-                          }
-                          className={`min-h-9 rounded-xl px-3 text-[10px] font-semibold ${isBanned ? 'bg-[#52d2e3]/16 text-[#0038a1] dark:text-[#52d2e3]' : 'bg-red-500/10 text-red-600 dark:text-red-300'}`}
-                        >
-                          {isBanned ? 'Bərpa et' : 'Blokla'}
-                        </button>
+                        {user.kind === 'user' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!window.confirm(`${user.name} silinsin?`))
+                                return
+                              void superAdminApi
+                                .deleteUser(user.id)
+                                .then(() =>
+                                  setLoadedUsers(
+                                    (loadedUsers ?? []).filter(
+                                      (item) => item.id !== user.id,
+                                    ),
+                                  ),
+                                )
+                            }}
+                            className="min-h-9 rounded-xl bg-red-500/10 px-3 text-[10px] font-semibold text-red-600 dark:text-red-300"
+                          >
+                            Sil
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -1317,89 +1345,24 @@ function UsersPanel() {
 
 function ModerationPanel() {
   useDocumentTitle('Moderasiya | eBilet Super Admin')
-  const [removed, setRemoved] = useState<string[]>([])
-  const items = [
-    {
-      id: 'MOD-62',
-      type: 'Tədbir',
-      title: 'Crypto Growth Masterclass',
-      owner: 'Growth Union',
-      reason: 'Yanıldıcı maliyyə iddiası',
-      icon: CalendarDots,
-    },
-    {
-      id: 'MOD-58',
-      type: 'Stend',
-      title: 'Stend #B-204 · Advera Studio',
-      owner: 'Baku Tech Week',
-      reason: '3 istifadəçi şikayəti',
-      icon: Storefront,
-    },
-  ]
   return (
     <>
       <SectionHeading
         eyebrow="Content safety"
         title="Qlobal moderasiya"
-        description="Şikayət edilən tədbir və stendləri nəzərdən keçirin. Silinən məzmun dərhal kataloqdan və iştirakçı portallarından gizlədilir."
+        description="Şikayət edilən tədbir və stendlərin idarə olunması."
       />
-      <div className="grid gap-4 xl:grid-cols-2">
-        {items.map((item) => {
-          const Icon = item.icon
-          const isRemoved = removed.includes(item.id)
-          return (
-            <article
-              key={item.id}
-              className="rounded-3xl border border-[#041780]/10 bg-white p-6 dark:border-white/10 dark:bg-white/[0.055]"
-            >
-              <div className="flex items-start gap-4">
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-red-500/8 text-red-600 dark:text-red-300">
-                  <Icon size={22} weight="duotone" />
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[9px] font-bold tracking-[0.12em] text-[#059fd2] uppercase">
-                      {item.type} · {item.id}
-                    </span>
-                    {isRemoved ? (
-                      <span className="rounded-full bg-red-500/10 px-2 py-1 text-[8px] font-bold text-red-600 dark:text-red-300">
-                        Gizlədilib
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="mt-1 font-bold">{item.title}</h3>
-                  <p className="mt-1 text-xs text-[#041780]/48 dark:text-white/43">
-                    {item.owner}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-5 rounded-2xl bg-[#041780]/[0.035] p-4 text-xs dark:bg-white/[0.04]">
-                <span className="font-semibold">Səbəb:</span> {item.reason}
-              </div>
-              <div className="mt-5 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRemoved((current) =>
-                      isRemoved
-                        ? current.filter((id) => id !== item.id)
-                        : [...current, item.id],
-                    )
-                  }
-                  className="min-h-10 rounded-xl bg-red-600 px-4 text-xs font-semibold text-white"
-                >
-                  {isRemoved ? 'Bərpa et' : 'Platformadan gizlət'}
-                </button>
-                <button
-                  type="button"
-                  className="min-h-10 rounded-xl border border-[#041780]/12 px-4 text-xs font-semibold dark:border-white/12"
-                >
-                  Uyğundur
-                </button>
-              </div>
-            </article>
-          )
-        })}
+      <div className="rounded-3xl border border-[#041780]/10 bg-white p-8 text-center dark:border-white/10 dark:bg-white/[0.055]">
+        <ShieldCheck
+          className="mx-auto text-[#059fd2]"
+          size={34}
+          weight="duotone"
+        />
+        <h3 className="mt-4 font-bold">Aktiv şikayət yoxdur</h3>
+        <p className="mx-auto mt-2 max-w-lg text-xs leading-5 text-[#041780]/48 dark:text-white/43">
+          Backend-də moderasiya endpointi əlavə edilənədək burada saxta qeyd
+          göstərilmir.
+        </p>
       </div>
     </>
   )
@@ -1413,8 +1376,8 @@ const moduleMeta: Array<{
 }> = [
   {
     key: 'qrScanner',
-    label: 'QR kamera skaneri',
-    description: 'Supporter portalında canlı kamera ilə check-in.',
+    label: 'QR şəkil check-in',
+    description: 'Supporter portalında QR şəkli yükləməklə check-in.',
     icon: QrCode,
   },
   {
@@ -1447,10 +1410,10 @@ function Toggle({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 rounded-full transition-colors ${checked ? 'bg-[#059fd2]' : 'bg-[#041780]/18 dark:bg-white/18'}`}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-[#52d2e3] focus-visible:ring-offset-2 ${checked ? 'bg-[#059fd2]' : 'bg-[#041780]/18 dark:bg-white/18'}`}
     >
       <span
-        className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`}
+        className={`absolute top-1 left-0 size-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-1'}`}
       />
     </button>
   )
@@ -1615,9 +1578,9 @@ function AuditPanel() {
 }
 
 export function SuperAdminPage() {
-  const { account, loading } = useAuth()
+  const { account, isInitializing } = useAuth()
 
-  if (loading) {
+  if (isInitializing) {
     return (
       <div className="grid min-h-[100dvh] place-items-center bg-[#f5f8ff] dark:bg-[#020a32]">
         <p className="animate-pulse text-sm font-semibold text-[#041780] dark:text-white">

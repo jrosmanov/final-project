@@ -21,8 +21,9 @@ import { StandDirectory } from '@/components/stands/StandDirectory'
 import { formatEventPrice, type EventRecord } from '@/data/events'
 import { useApiResource } from '@/hooks/useApiResource'
 import { useBasePath } from '@/hooks/useBasePath'
+import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
-import { publicApi } from '@/services/api'
+import { meApi, publicApi } from '@/services/api'
 
 const statusLabels = {
   active: 'Davam edir',
@@ -38,7 +39,11 @@ export function EventDetailPage({ eventId }: EventDetailPageProps = {}) {
   const { id } = useParams<{ id: string }>()
   const resolvedId = eventId ?? id
   const base = useBasePath()
-  const { data: event, loading } = useApiResource<EventRecord>(
+  const {
+    data: event,
+    loading,
+    reload,
+  } = useApiResource<EventRecord>(
     (signal) => publicApi.event(resolvedId!, signal),
     [resolvedId],
     { enabled: Boolean(resolvedId) },
@@ -54,16 +59,40 @@ export function EventDetailPage({ eventId }: EventDetailPageProps = {}) {
 
   if (!event) return <Navigate to={`${base}/events`} replace />
 
-  return <EventDetail event={event} />
+  return <EventDetail event={event} onRegistrationComplete={reload} />
 }
 
-function EventDetail({ event }: { event: EventRecord }) {
+function EventDetail({
+  event,
+  onRegistrationComplete,
+}: {
+  event: EventRecord
+  onRegistrationComplete: () => void
+}) {
   useDocumentTitle(`${event.title} | TƏMAS`)
+  const { account } = useAuth()
   const base = useBasePath()
   const [registrationOpen, setRegistrationOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<EventDetailTab>('about')
   const isPast = event.status === 'past'
   const priceLabel = formatEventPrice(event)
+  const userId = account?.type === 'user' ? account.id : ''
+  const {
+    data: approvedEvents,
+    loading: standAccessLoading,
+    reload: reloadApprovedEvents,
+  } = useApiResource<EventRecord[]>(
+    (signal) => meApi.approvedEvents(signal),
+    [userId],
+    { enabled: Boolean(userId) },
+  )
+  const canAccessStands = Boolean(
+    approvedEvents?.some((approvedEvent) =>
+      event.eventId
+        ? approvedEvent.eventId === event.eventId
+        : approvedEvent.id === event.id,
+    ),
+  )
 
   return (
     <div className="event-detail-page pb-24 xl:pb-0">
@@ -291,7 +320,30 @@ function EventDetail({ event }: { event: EventRecord }) {
             ) : null}
 
             {activeTab === 'stands' ? (
-              <StandDirectory eventId={event.id} />
+              standAccessLoading ? (
+                <div className="border-line/40 bg-surface/72 rounded-2xl border px-5 py-10 text-center">
+                  <p className="text-muted animate-pulse text-sm">
+                    Stend girişiniz yoxlanılır...
+                  </p>
+                </div>
+              ) : canAccessStands ? (
+                <StandDirectory eventId={event.id} />
+              ) : (
+                <div className="border-line/40 bg-surface/72 rounded-2xl border px-5 py-10 text-center">
+                  <ShieldCheck
+                    className="text-accent mx-auto"
+                    size={30}
+                    weight="duotone"
+                  />
+                  <h2 className="text-ink mt-3 text-base font-semibold">
+                    Stend məlumatlarına giriş bağlıdır
+                  </h2>
+                  <p className="text-muted mx-auto mt-1 max-w-lg text-sm leading-6">
+                    Bu tədbirin stendlərinə yalnız təsdiqlənmiş qeydiyyatdan
+                    sonra baxa bilərsiniz.
+                  </p>
+                </div>
+              )
             ) : null}
           </div>
         </main>
@@ -374,6 +426,10 @@ function EventDetail({ event }: { event: EventRecord }) {
         event={event}
         open={registrationOpen}
         onOpenChange={setRegistrationOpen}
+        onRegistrationComplete={() => {
+          onRegistrationComplete()
+          reloadApprovedEvents()
+        }}
       />
     </div>
   )

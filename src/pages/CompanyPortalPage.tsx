@@ -15,9 +15,9 @@ import { useCompanyPortal } from '@/hooks/useCompanyPortal'
 
 function ProtectedCompanyRoute() {
   const { session } = useCompanyPortal()
-  const { loading } = useAuth()
+  const { isInitializing } = useAuth()
 
-  if (loading) {
+  if (isInitializing) {
     return (
       <div className="bg-canvas grid min-h-[100dvh] place-items-center">
         <p className="text-muted animate-pulse text-sm">

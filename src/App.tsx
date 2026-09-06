@@ -51,6 +51,11 @@ const SupporterPortalPage = lazy(() =>
     default: module.SupporterPortalPage,
   })),
 )
+const SupporterDashboardPage = lazy(() =>
+  import('@/pages/SupporterDashboardPage').then((module) => ({
+    default: module.SupporterDashboardPage,
+  })),
+)
 const SuperAdminPage = lazy(() =>
   import('@/pages/SuperAdminPage').then((module) => ({
     default: module.SuperAdminPage,
@@ -96,6 +101,7 @@ export default function App() {
                       <DashboardGate
                         userElement={<UserPortalPage />}
                         companyElement={<CompanyPortalPage />}
+                        supporterElement={<SupporterDashboardPage />}
                       />
                     }
                   />

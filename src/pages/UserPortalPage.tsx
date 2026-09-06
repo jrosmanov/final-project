@@ -19,6 +19,9 @@ import { PortalProvider } from '@/context/PortalProvider'
 import { useBasePath } from '@/hooks/useBasePath'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { usePortal } from '@/hooks/usePortal'
+import { useAuth } from '@/hooks/useAuth'
+import { ApiError, meApi } from '@/services/api'
+import { professionalRoles } from '@/data/professionalRoles'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 const EventsPage = lazy(() =>
@@ -47,9 +50,11 @@ const viewTitles = {
 
 function PortalContent() {
   const { role, activeView, unreadNotificationCount } = usePortal()
+  const { account } = useAuth()
   const base = useBasePath()
   const reduceMotion = useReducedMotion()
   const { pathname } = useLocation()
+  const user = account?.type === 'user' ? account : null
 
   return (
     <div className="portal-shell bg-canvas text-ink min-h-[100dvh] overflow-x-hidden">
@@ -99,11 +104,11 @@ function PortalContent() {
               </Link>
               <div className="border-line/35 bg-surface hidden items-center gap-2 rounded-xl border px-2.5 py-2 sm:flex">
                 <span className="from-brand to-accent grid size-8 place-items-center rounded-lg bg-gradient-to-br text-[10px] font-bold text-white">
-                  EN
+                  {user?.initials ?? ''}
                 </span>
                 <span className="hidden xl:block">
                   <span className="text-ink block text-xs font-semibold">
-                    Emin Novruzov
+                    {user?.name ?? ''}
                   </span>
                   <span className="text-muted block text-[10px]">
                     {role === 'participant' ? 'İştirakçı' : 'Qonaq'}
@@ -193,11 +198,41 @@ function ParticipantOnly({ children }: { children: ReactNode }) {
 }
 
 function ProfileSettingsPanel() {
+  const { account, refresh } = useAuth()
+  const user = account?.type === 'user' ? account : null
   const [saved, setSaved] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSaved(true)
+    if (!user) return
+    setPending(true)
+    setSaved(false)
+    setError('')
+    const data = new FormData(event.currentTarget)
+    const value = (name: string) => {
+      const field = data.get(name)
+      return typeof field === 'string' ? field.trim() : ''
+    }
+    try {
+      await meApi.updateProfile({
+        name: value('name'),
+        location: value('location'),
+        role: value('role'),
+        bio: value('bio'),
+      })
+      await refresh()
+      setSaved(true)
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'Profil məlumatlarını saxlamaq mümkün olmadı.',
+      )
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -221,11 +256,11 @@ function ProfileSettingsPanel() {
       >
         <div className="border-line/30 flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-center">
           <span className="from-brand to-accent grid size-16 place-items-center rounded-2xl bg-gradient-to-br text-lg font-bold text-white">
-            EN
+            {user?.initials ?? ''}
           </span>
           <div>
-            <h2 className="text-ink text-lg font-semibold">Emin Novruzov</h2>
-            <p className="text-muted mt-1 text-xs">emin@temas.az</p>
+            <h2 className="text-ink text-lg font-semibold">{user?.name}</h2>
+            <p className="text-muted mt-1 text-xs">{user?.username}</p>
           </div>
           <button
             type="button"
@@ -240,7 +275,12 @@ function ProfileSettingsPanel() {
             <span className="text-ink mb-2 block text-sm font-semibold">
               Ad və soyad
             </span>
-            <input defaultValue="Emin Novruzov" className="portal-input" />
+            <input
+              name="name"
+              defaultValue={user?.name}
+              className="portal-input"
+              required
+            />
           </label>
           <label>
             <span className="text-ink mb-2 block text-sm font-semibold">
@@ -248,21 +288,40 @@ function ProfileSettingsPanel() {
             </span>
             <input
               type="email"
-              defaultValue="emin@temas.az"
+              value={user ? `${user.username.replace(/^@/, '')}@temas.az` : ''}
               className="portal-input"
+              readOnly
             />
           </label>
           <label>
             <span className="text-ink mb-2 block text-sm font-semibold">
               Şəhər
             </span>
-            <input defaultValue="Bakı" className="portal-input" />
+            <input
+              name="location"
+              defaultValue={user?.location}
+              className="portal-input"
+            />
           </label>
           <label>
             <span className="text-ink mb-2 block text-sm font-semibold">
               Peşəkar rol
             </span>
-            <input defaultValue="Frontend Developer" className="portal-input" />
+            <select
+              name="role"
+              defaultValue={user?.role}
+              className="portal-input"
+              required
+            >
+              {!professionalRoles.some((role) => role === user?.role) ? (
+                <option value={user?.role}>{user?.role}</option>
+              ) : null}
+              {professionalRoles.map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="sm:col-span-2">
             <span className="text-ink mb-2 block text-sm font-semibold">
@@ -270,7 +329,8 @@ function ProfileSettingsPanel() {
             </span>
             <textarea
               rows={4}
-              defaultValue="İstifadəçi təcrübəsi, React və əlçatan interfeyslərlə maraqlanıram."
+              name="bio"
+              defaultValue={user?.bio}
               className="portal-input resize-none"
             />
           </label>
@@ -281,7 +341,9 @@ function ProfileSettingsPanel() {
             className="text-muted flex items-center gap-2 text-xs"
             aria-live="polite"
           >
-            {saved ? (
+            {error ? (
+              <>{error}</>
+            ) : saved ? (
               <>
                 <CheckCircle className="text-accent" size={17} weight="fill" />
                 Dəyişikliklər yadda saxlanıldı
@@ -295,10 +357,11 @@ function ProfileSettingsPanel() {
           </span>
           <button
             type="submit"
+            disabled={pending}
             className="from-deep to-accent flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(122,58,208,0.22)] transition-transform hover:-translate-y-0.5 active:translate-y-0"
           >
             <FloppyDisk size={18} weight="fill" />
-            Dəyişiklikləri saxla
+            {pending ? 'Saxlanılır...' : 'Dəyişiklikləri saxla'}
           </button>
         </div>
       </form>

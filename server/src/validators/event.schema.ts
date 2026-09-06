@@ -11,7 +11,7 @@ export const companyEventSchema = z.object({
   location: z.string().trim().optional().default(''),
   hall: z.string().trim().optional().default(''),
   zone: z.string().trim().optional().default(''),
-  mapUrl: z.string().trim().optional().default(''),
+  mapUrl: z.string().trim().max(2048).optional().default(''),
   mapNote: z.string().trim().optional().default(''),
   price: z.string().trim().optional().default('Ödənişsiz'),
   capacity: z.coerce.number().int().min(1).max(100000),

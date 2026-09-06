@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { professionalRoleSchema } from '../domain/professional-role'
 
 export const registerSchema = z.object({
   nameSurname: z.string().trim().min(3),
@@ -12,7 +13,7 @@ export const registerSchema = z.object({
     .regex(/[a-zA-Z]/)
     .regex(/\d/),
   age: z.coerce.number().int().min(16).max(100),
-  role: z.string().trim().min(1),
+  role: professionalRoleSchema,
   bio: z.string().trim().min(20),
   company: z.string().trim().optional().default(''),
   location: z.string().trim().optional().default('Bakı, Azərbaycan'),

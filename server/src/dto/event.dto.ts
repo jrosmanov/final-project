@@ -2,6 +2,7 @@
 import type { AgendaSlot, Company, Event, Speaker } from '@prisma/client'
 import { formatDateLabel, publicStatusFor } from '../utils/format.util'
 import { initialsOf } from '../utils/id.util'
+import { jsonStringArray } from '../utils/json.util'
 
 export type EventWithRelations = Event & {
   agenda?: AgendaSlot[]
@@ -12,6 +13,7 @@ export type EventWithRelations = Event & {
 
 /** Public catalogue shape consumed by EventCard / EventDetailPage. */
 export function toPublicEvent(event: EventWithRelations) {
+  const categories = jsonStringArray(event.categories)
   const timeLabel =
     event.startTime && event.endTime
       ? `${event.startTime}-${event.endTime}`
@@ -21,8 +23,8 @@ export function toPublicEvent(event: EventWithRelations) {
     id: event.slug,
     eventId: event.id,
     title: event.title,
-    category: event.categories?.[0] ?? 'Tədbir',
-    categories: event.categories ?? [],
+    category: categories[0] ?? 'Tədbir',
+    categories,
     status: publicStatusFor(event.date, event.endDate),
     pricing: event.priceAmount > 0 ? 'paid' : 'free',
     price: event.priceAmount,
@@ -88,7 +90,7 @@ export function toCompanyEvent(event: EventWithRelations) {
     hall: event.hall,
     zone: event.zone,
     mapUrl: event.mapUrl,
-    categories: event.categories ?? [],
+    categories: jsonStringArray(event.categories),
     agenda: (event.agenda ?? [])
       .slice()
       .sort((a, b) => a.position - b.position)

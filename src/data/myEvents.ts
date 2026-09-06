@@ -11,6 +11,14 @@ export interface MyEventRegistration {
   eventId: string
   registrationType: MyEventRegistrationType
   status: MyEventStatus
+  ticketActive: boolean
   ticketCode: string
+  qrToken: string
+  ticketHolderName: string
+  ticketTypeId?: string | null
+  ticketTypeName?: string
+  ticketPrice?: number
+  paymentStatus?: 'not_required' | 'paid'
   checkedIn?: boolean
+  email?: string
 }

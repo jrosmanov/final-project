@@ -1,5 +1,7 @@
 import 'dotenv/config'
 
+const isProductionEnvironment = process.env.NODE_ENV === 'production'
+
 function required(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback
   if (!value) {
@@ -14,9 +16,17 @@ export const env = {
   databaseUrl: required('DATABASE_URL'),
   jwtSecret: required(
     'JWT_SECRET',
-    process.env.NODE_ENV === 'production' ? undefined : 'dev-only-secret',
+    isProductionEnvironment ? undefined : 'dev-only-secret',
   ),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
+  jwtRefreshSecret: required(
+    'JWT_REFRESH_SECRET',
+    isProductionEnvironment ? undefined : 'dev-only-refresh-secret',
+  ),
+  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '30d',
+  refreshCookieName: process.env.REFRESH_COOKIE_NAME ?? 'temas-refresh-token',
+  refreshCookieMaxAgeMs:
+    Number(process.env.REFRESH_COOKIE_MAX_AGE_DAYS ?? 30) * 24 * 60 * 60 * 1000,
   corsOrigins: (process.env.CORS_ORIGIN ?? 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim())

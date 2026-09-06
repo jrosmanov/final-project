@@ -13,6 +13,8 @@ authRouter.post(
   '/super-admin/login',
   asyncHandler(authController.superAdminLogin),
 )
+authRouter.post('/refresh', asyncHandler(authController.refresh))
+authRouter.post('/logout', authController.logout)
 
 authRouter.get('/me', requireAuth(), asyncHandler(authController.me))
 authRouter.post(

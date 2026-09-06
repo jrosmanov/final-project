@@ -1,6 +1,6 @@
 import { toNotification } from '../dto/notification.dto'
 import { toPersonalStand } from '../dto/stand.dto'
-import { notFound } from '../lib/http-error'
+import { badRequest, forbidden, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 import type {
   MeetingInput,
@@ -14,7 +14,18 @@ const meetingInclude = {
 
 export async function listNotifications(userId: string) {
   const notifications = await prisma.notification.findMany({
-    where: { userId },
+    where: {
+      userId,
+      // Legacy self-requests may already have both an outgoing and incoming
+      // notification for the same user. Keep both copies out of every portal
+      // view (and therefore out of the counters derived from this response).
+      NOT: {
+        kind: 'meeting',
+        meetingRequest: {
+          is: { fromUserId: userId, toUserId: userId },
+        },
+      },
+    },
     include: meetingInclude,
     orderBy: { createdAt: 'desc' },
   })
@@ -30,13 +41,28 @@ export async function markAllRead(userId: string) {
 }
 
 export async function createMeeting(userId: string, input: MeetingInput) {
-  // Resolve the counterpart from the stand when the caller did not supply one.
-  let targetUserId = input.targetUserId ?? null
-  if (!targetUserId) {
-    const stand = await prisma.stand.findFirst({
-      where: { OR: [{ id: input.standId }, { number: input.standId }] },
-    })
-    targetUserId = stand?.participantId ?? null
+  // The globally unique stand id and its persisted participant assignment are
+  // authoritative. Request-body identity fields never establish ownership.
+  const stand = await prisma.stand.findUnique({
+    where: { id: input.standId },
+  })
+  if (!stand?.participantId) throw notFound('Stend tapılmadı.')
+  const targetUserId = stand.participantId
+
+  if (targetUserId === userId) {
+    throw badRequest('Öz stendinizə əlaqə sorğusu göndərə bilməzsiniz.')
+  }
+
+  const approvedRegistration = await prisma.registration.findFirst({
+    where: {
+      userId,
+      eventId: stand.eventId,
+      status: { in: ['approved', 'completed'] },
+    },
+    select: { id: true },
+  })
+  if (!approvedRegistration) {
+    throw forbidden('Bu tədbirin stendlərinə sorğu göndərmək icazəniz yoxdur.')
   }
 
   const meeting = await prisma.meetingRequest.create({
@@ -44,7 +70,7 @@ export async function createMeeting(userId: string, input: MeetingInput) {
       fromUserId: userId,
       toUserId: targetUserId,
       company: input.company,
-      standId: input.standId,
+      standId: stand.number,
       hall: input.hall,
       proposedTime: input.proposedTime,
       location: input.location === 'my-stand' ? 'my_stand' : 'their_stand',
@@ -93,10 +119,13 @@ export async function respondToMeeting(
   })
 
   const meetingId =
-    notification?.meetingRequestId ??
+    (notification?.meetingRequest?.fromUserId === userId &&
+    notification.meetingRequest.toUserId === userId
+      ? null
+      : notification?.meetingRequestId) ??
     (
       await prisma.meetingRequest.findFirst({
-        where: { id, toUserId: userId },
+        where: { id, toUserId: userId, fromUserId: { not: userId } },
       })
     )?.id
 

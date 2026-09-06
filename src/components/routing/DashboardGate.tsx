@@ -32,14 +32,16 @@ function joinBase(base: string, rest: string) {
 export function DashboardGate({
   userElement,
   companyElement,
+  supporterElement,
 }: {
   userElement: ReactNode
   companyElement: ReactNode
+  supporterElement: ReactNode
 }) {
   const { slug = '', '*': rest = '' } = useParams()
-  const { account, loading } = useAuth()
+  const { account, isInitializing } = useAuth()
 
-  if (loading) return <GateFallback />
+  if (isInitializing) return <GateFallback />
   if (!account) return <Navigate to="/login" replace />
 
   if (account.type === 'user') {
@@ -67,7 +69,10 @@ export function DashboardGate({
   }
 
   if (account.type === 'supporter') {
-    return <Navigate to="/supporter/dashboard" replace />
+    if (slug !== 'supporter') {
+      return <Navigate to="/supporter/dashboard" replace />
+    }
+    return <>{supporterElement}</>
   }
   if (account.type === 'super-admin') {
     return <Navigate to="/super-admin" replace />
@@ -79,9 +84,9 @@ export function DashboardGate({
 /** Old "/dashboard/*" links redirect to the account's slug-based URL. */
 export function LegacyUserDashboardRedirect() {
   const { '*': rest = '' } = useParams()
-  const { account, loading } = useAuth()
+  const { account, isInitializing } = useAuth()
 
-  if (loading) return <GateFallback />
+  if (isInitializing) return <GateFallback />
   if (account?.type === 'user') {
     return (
       <Navigate to={joinBase(`/${account.username}/dashboard`, rest)} replace />
@@ -93,9 +98,9 @@ export function LegacyUserDashboardRedirect() {
 /** Old "/company/*" links redirect to the company's slug-based URL. */
 export function LegacyCompanyDashboardRedirect() {
   const { '*': rest = '' } = useParams()
-  const { account, loading } = useAuth()
+  const { account, isInitializing } = useAuth()
 
-  if (loading) return <GateFallback />
+  if (isInitializing) return <GateFallback />
   if (account?.type === 'company') {
     return (
       <Navigate to={joinBase(`/${account.username}/dashboard`, rest)} replace />
