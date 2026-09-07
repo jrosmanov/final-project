@@ -208,7 +208,9 @@ export function RegistrationDialog({
       })
       if (type === 'participant') await refresh()
 
-      if (isPaid) {
+      const paymentRequired =
+        Boolean(created.paymentUrl) || created.paymentStatus === 'pending'
+      if (paymentRequired) {
         // Paid tickets redirect to the exact Epoint URL the backend provided.
         // The URL is never inspected to decide payment status.
         if (!created.paymentUrl) {

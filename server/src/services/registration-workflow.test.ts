@@ -69,6 +69,7 @@ test('free participant application stays pending and has no active ticket', asyn
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => {
             createdData = data
             return {
@@ -171,6 +172,7 @@ test('paid guest registration creates a pending registration and a real payment 
         event: { findFirst: async () => paidEvent },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => {
             createdData = data
             return {
@@ -259,13 +261,86 @@ test('paid guest registration creates a pending registration and a real payment 
   })
 
   assert.equal(result.eventId, paidEvent.slug)
-  assert.equal(result.status, 'active-guest')
-  assert.equal(result.ticketActive, true)
   assert.equal(result.paymentStatus, 'pending')
   assert.equal(result.paymentOrderId, 'order-123')
   assert.equal(result.paymentUrl, 'https://epoint.example/checkout/order-123')
-  assert.match(result.ticketCode, /\S/)
-  assert.match(result.qrToken, /^[A-Za-z0-9_-]{43}$/)
+  // A pending payment must not expose a usable ticket/QR, even for an
+  // auto-approved guest. The ticket only becomes active once payment is paid.
+  assert.equal(result.ticketActive, false)
+  assert.equal(result.ticketCode, '')
+  assert.equal(result.qrToken, '')
+})
+
+test('retrying a pending paid registration reuses its payment order without exposing a ticket', async () => {
+  const paidEvent = {
+    ...event,
+    id: 'event-paid-retry',
+    slug: 'event-paid-retry-slug',
+    title: 'Paid Retry Event',
+    priceAmount: 49,
+  }
+  const tier = {
+    id: 'tier-paid-retry',
+    eventId: paidEvent.id,
+    name: 'Standard',
+    price: 49,
+    allocation: 50,
+    active: true,
+    privileges: [],
+    createdAt: new Date(),
+  }
+  const existing = {
+    id: 'registration-pending-retry',
+    eventId: paidEvent.id,
+    userId: user.id,
+    ticketTierId: tier.id,
+    registrationType: 'guest',
+    status: 'approved',
+    paymentStatus: 'pending',
+    paidAmount: 0,
+    paymentOrderId: 'order-pending-retry',
+    paymentUrl: 'https://epoint.example/checkout/order-pending-retry',
+    ticketCode: 'PAID-RETRY-001',
+    qrToken: 'qr-pending-retry',
+    user,
+    event: paidEvent,
+    ticketTier: tier,
+  }
+
+  mockMethod(
+    prisma,
+    '$transaction',
+    async (callback: (tx: unknown) => unknown) =>
+      callback({
+        user: { findUniqueOrThrow: async () => user },
+        event: { findFirst: async () => paidEvent },
+        registration: { findUnique: async () => existing },
+      }),
+  )
+
+  let paymentCreationCalls = 0
+  mockMethod(paymentServiceClient, 'createPayment', async () => {
+    paymentCreationCalls += 1
+    throw new Error('a retry must not create a second payment order')
+  })
+
+  const result = await registrationService.createRegistration(user.id, {
+    eventId: paidEvent.id,
+    ticketTypeId: tier.id,
+    registrationType: 'guest',
+    email: 'real.user@example.com',
+    company: '',
+    jobRole: '',
+  })
+
+  assert.equal(paymentCreationCalls, 0)
+  assert.equal(result.id, existing.id)
+  assert.equal(result.paymentStatus, 'pending')
+  assert.equal(result.paymentOrderId, existing.paymentOrderId)
+  assert.equal(result.paymentUrl, existing.paymentUrl)
+  assert.equal(result.ticketActive, false)
+  assert.equal(result.ticketCode, '')
+  assert.equal(result.qrToken, '')
 })
 
 test('registration rejects a ticket type from another event', async () => {
@@ -279,6 +354,7 @@ test('registration rejects a ticket type from another event', async () => {
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async () => {
             registrationCreated = true
           },
@@ -320,6 +396,7 @@ test('registration rejects a sold-out ticket type', async () => {
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async () => {
             registrationCreated = true
           },
@@ -350,6 +427,7 @@ test('approval activates participant role and ticket eligibility atomically', as
     userId: user.id,
     registrationType: 'participant',
     status: 'pending',
+    paymentStatus: 'not_required',
     ticketCode: 'EVENT-A-001',
     companyName: user.company,
     jobRole: user.role,

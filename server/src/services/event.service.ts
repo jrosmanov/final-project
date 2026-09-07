@@ -4,7 +4,7 @@ import { forbidden, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 import { priceToAmount } from '../utils/format.util'
 import { randomCode, slugify } from '../utils/id.util'
-import { eventInclude } from './catalog.service'
+import { capacityRegistrationWhere, eventInclude } from './catalog.service'
 import { recordAudit } from './platform.service'
 import type { CompanyEventInput } from '../validators/event.schema'
 
@@ -166,7 +166,11 @@ export async function deleteEvent(company: Company, id: string) {
 export async function getAnalytics(company: Company) {
   const events = await prisma.event.findMany({
     where: { companyId: company.id },
-    include: { _count: { select: { registrations: true } } },
+    include: {
+      _count: {
+        select: { registrations: { where: capacityRegistrationWhere } },
+      },
+    },
   })
 
   const registrations = await prisma.registration.findMany({
@@ -175,7 +179,12 @@ export async function getAnalytics(company: Company) {
   })
 
   const revenue = registrations
-    .filter((registration) => registration.status !== 'declined')
+    .filter(
+      (registration) =>
+        registration.status !== 'declined' &&
+        (registration.paymentStatus === 'paid' ||
+          registration.paymentStatus === 'not_required'),
+    )
     .reduce(
       (total, registration) => total + (registration.event?.priceAmount ?? 0),
       0,

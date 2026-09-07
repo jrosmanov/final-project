@@ -161,6 +161,7 @@ test('paid participant creation keeps the registration pending (no auto-approval
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => {
             createdData = data
             return {
@@ -199,7 +200,7 @@ test('paid participant creation keeps the registration pending (no auto-approval
 
   assert.equal(createdData?.status, 'pending')
   assert.equal(createdData?.paymentStatus, 'pending')
-  assert.equal(result.status, 'participant-pending')
+  assert.equal(result.status, 'payment-pending')
   assert.equal(result.ticketActive, false)
 })
 
@@ -258,6 +259,7 @@ test('paid guest registration is automatically approved (guest rule preserved)',
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => {
             createdData = data
             return {
@@ -526,8 +528,8 @@ test('duplicate paid refresh (idempotent webhook re-delivery) is a no-op', async
 // Failed / refunded payments never present an active ticket/QR
 // ---------------------------------------------------------------------------
 
-test('failed and refunded payments never expose an active ticket/QR', () => {
-  for (const paymentStatus of ['failed', 'refunded'] as const) {
+test('pending, failed and refunded payments never expose an active ticket/QR', () => {
+  for (const paymentStatus of ['pending', 'failed', 'refunded'] as const) {
     const ticket = toMyRegistration(
       registrationRow({
         registrationType: 'guest',

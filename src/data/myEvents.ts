@@ -1,6 +1,7 @@
 export type MyEventRegistrationType = 'guest' | 'participant'
 export type MyEventStatus =
   | 'active-guest'
+  | 'payment-pending'
   | 'participant-pending'
   | 'participant-approved'
   | 'participant-declined'

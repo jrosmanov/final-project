@@ -38,18 +38,17 @@ export function toApplication(registration: RegistrationWithRelations) {
 
 /** MyEventRegistration shape used by the participant portal. */
 export function toMyRegistration(registration: RegistrationWithRelations) {
-  // A ticket/QR is only active for an approved/completed registration whose
-  // payment is not in a state that invalidates it (failed or refunded). A
-  // pending payment keeps the row approved-but-not-yet-usable until the
-  // authoritative payment status arrives.
-  const ticketBlockedByPayment =
-    registration.paymentStatus === 'failed' ||
-    registration.paymentStatus === 'refunded'
+  // Only an explicitly confirmed payment, or a free registration, can expose
+  // a usable ticket. Unknown/future payment states remain unavailable.
+  const paymentAllowsTicket =
+    registration.paymentStatus === 'paid' ||
+    registration.paymentStatus === 'not_required'
   const ticketActive =
     (registration.status === 'approved' ||
       registration.status === 'completed') &&
-    !ticketBlockedByPayment
+    paymentAllowsTicket
   const status = (() => {
+    if (registration.paymentStatus === 'pending') return 'payment-pending'
     if (registration.status === 'completed') return 'completed'
     if (registration.status === 'declined') return 'participant-declined'
     if (registration.registrationType === 'guest' && ticketActive)

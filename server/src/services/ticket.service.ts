@@ -49,7 +49,24 @@ export async function issueTicket(company: Company, input: TicketHolderInput) {
   })
   if (!tier) throw badRequest('Bilet tipi bu tədbirə aid deyil.')
 
-  const issued = await prisma.ticketHolder.count({ where: { tierId: tier.id } })
+  const blockedTicketCodes = (
+    await prisma.registration.findMany({
+      where: {
+        ticketTierId: tier.id,
+        OR: [
+          { status: 'declined' },
+          { paymentStatus: { notIn: ['paid', 'not_required'] } },
+        ],
+      },
+      select: { ticketCode: true },
+    })
+  ).map((registration) => registration.ticketCode)
+  const issued = await prisma.ticketHolder.count({
+    where: {
+      tierId: tier.id,
+      ticketId: { notIn: blockedTicketCodes },
+    },
+  })
   if (tier.allocation > 0 && issued >= tier.allocation) {
     throw badRequest('Bu bilet tipi üzrə kvota dolub.')
   }

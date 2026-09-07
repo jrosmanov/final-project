@@ -83,6 +83,7 @@ function mockPaidRegistrationFlow(tx: Partial<TxStub> = {}) {
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => ({
             ...data,
             id: 'registration-paid',
@@ -142,6 +143,7 @@ test('free registration never calls FastAPI and stays not_required', async () =>
         event: { findFirst: async () => freeEvent },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => {
             createdData = data
             return {
@@ -285,6 +287,7 @@ function trackRollback(): RollbackCalls {
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => ({
             ...data,
             id: REGISTRATION_ID,
@@ -420,6 +423,7 @@ test('a payment failure does not leave a second registration behind', async () =
         event: { findFirst: async () => event },
         registration: {
           findUnique: async () => null,
+          findMany: async () => [],
           create: async ({ data }: { data: Record<string, unknown> }) => {
             registrationCreates += 1
             return {

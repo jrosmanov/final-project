@@ -22,6 +22,7 @@ export function MyEventCard({
   onShowTicket,
 }: MyEventCardProps) {
   const isGuest = registration.registrationType === 'guest'
+  const paymentPending = registration.paymentStatus === 'pending'
   const declined = registration.status === 'participant-declined'
   const refundState =
     registration.paymentStatus === 'paid'
@@ -33,6 +34,8 @@ export function MyEventCard({
     ? isGuest
       ? 'Qonaq Bileti'
       : 'İştirakçı Bileti'
+    : paymentPending
+      ? 'Ödəniş gözləyir'
     : declined
       ? `Müraciət rədd edilib ${refundState}`.trim()
       : 'Müraciət gözləyir'
@@ -107,9 +110,11 @@ export function MyEventCard({
             </button>
           ) : (
             <div className="border-line/40 bg-canvas/70 text-muted rounded-xl border px-4 py-3 text-center text-xs font-semibold">
-              {declined
-                ? `Bu müraciət üçün aktiv bilet yoxdur. ${refundState}`.trim()
-                : 'Bilet təşkilatçı təsdiqindən sonra aktiv olacaq.'}
+              {paymentPending
+                ? 'Ödəniş tamamlandıqdan sonra bilet aktiv olacaq.'
+                : declined
+                  ? `Bu müraciət üçün aktiv bilet yoxdur. ${refundState}`.trim()
+                  : 'Bilet təşkilatçı təsdiqindən sonra aktiv olacaq.'}
             </div>
           )}
         </div>

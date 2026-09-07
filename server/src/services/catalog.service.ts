@@ -7,11 +7,22 @@ import { toPublicUser } from '../dto/user.dto'
 import { forbidden, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 
+export const capacityRegistrationWhere = {
+  paymentStatus: { in: ['paid', 'not_required'] },
+  status: { not: 'declined' },
+} satisfies Prisma.RegistrationWhereInput
+
 export const eventInclude = {
   agenda: true,
   speakers: true,
   company: true,
-  _count: { select: { registrations: true } },
+  _count: {
+    select: {
+      registrations: {
+        where: capacityRegistrationWhere,
+      },
+    },
+  },
 } as const
 
 const publicUserSelect = {
@@ -79,9 +90,32 @@ export async function listEventTicketTypes(idOrSlug: string) {
   })
   if (!event) throw notFound('Tədbir tapılmadı.')
 
+  // Registration-created holders exist for older pending payment rows. They
+  // must not consume tier capacity until payment is confirmed.
+  const blockedTicketCodes = (
+    await prisma.registration.findMany({
+      where: {
+        eventId: event.id,
+        OR: [
+          { status: 'declined' },
+          { paymentStatus: { notIn: ['paid', 'not_required'] } },
+        ],
+      },
+      select: { ticketCode: true },
+    })
+  ).map((registration) => registration.ticketCode)
+
   const tiers = await prisma.ticketTier.findMany({
     where: { eventId: event.id, active: true },
-    include: { _count: { select: { holders: true } } },
+    include: {
+      _count: {
+        select: {
+          holders: {
+            where: { ticketId: { notIn: blockedTicketCodes } },
+          },
+        },
+      },
+    },
     orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
   })
 
