@@ -217,6 +217,18 @@ enum PaymentStatus {
   refunded
 }
 
+// Durable idempotency ledger for the FastAPI -> Express payment webhook.
+// A single event_id is claimed exactly once; repeats return a duplicate
+// result and never re-apply a state transition.
+model PaymentWebhookEvent {
+  id          String    @id @default(cuid())
+  eventId     String    @unique @db.VarChar(64)
+  orderId     String    @db.VarChar(64)
+  eventType   String    @default("payment.status_changed") @db.VarChar(64)
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+}
+
 model Registration {
   id           String      @id @default(cuid())
   eventId      String

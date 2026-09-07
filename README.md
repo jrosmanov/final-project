@@ -109,7 +109,8 @@ Express (main backend)  ──HTTP──▶  FastAPI payment service  ──▶ 
 
 - `PAYMENT_SERVICE_URL` — FastAPI-nin base URL (default `http://localhost:8000`).
 - `PAYMENT_SERVICE_API_KEY` — servislərarası auth (`Authorization: Bearer <key>`).
-- `PAYMENT_WEBHOOK_SECRET` — gələcək webhook imza yoxlaması üçün (hələ istifadə olunmur).
+- `PAYMENT_WEBHOOK_SECRET` — FastAPI → Express webhook imza yoxlaması üçün
+  `HMAC-SHA256` məxfiliyi (istifadə olunur).
 - `PAYMENT_POLL_INTERVAL_MS` / `PAYMENT_POLL_TIMEOUT_MS` — gələcək polling üçün.
 
 Mövcud əməliyyatlar:
@@ -127,6 +128,105 @@ var (default 10 saniyə, `AbortController`). Xəta sinifləri: `PaymentServiceEr
 **FastAPI 502 ödənişin FAILED olması demək deyil.**
 
 Bu klient hələ registration axınına qoşulmayıb — yalnız kommunikasiya qatıdır.
+
+### PaymentStatusService (ödəniş vəziyyəti sinxronizasiyası)
+
+`server/src/services/payment-status.service.ts` — FastAPI ödəniş vəziyyətini
+Express `Registration` obyektinə sinxronizasiya edir:
+
+- `refreshPaymentStatus(registrationId)` — Registration-ı yükləyir,
+  `paymentOrderId` yoxdursa (pulsuz/keçmiş demo-paid) FastAPI-yə **zəng
+  etmədən** dəyişməz qaytarır (`notApplicable`); varsa
+  `paymentServiceClient.getOrderStatus(orderId)` ilə sorğu edir və nəticəni
+  tətbiq edir.
+- `applyPaymentStatus(registrationId, incoming)` — **yalnız bir paylaşılan
+  transition funksiyası**. Həm polling, həm də webhook buradan keçir ki, iki
+  yol heç vaxt fərqli qaydalar işlədə bilməsin.
+- `mapProviderStatus(status)` — FastAPI statuslarını Express enum-a çevirir:
+  `PAID → paid`, `FAILED → failed`, `REFUNDED → refunded`, `PENDING → pending`.
+- `isAllowedTransition(current, target)` — icazəli keçidləri yoxlayır.
+
+Xam FastAPI cavabı Express biznes modeli kimi açılmır — yalnız xəritələnmiş
+vəziyyət qaytarılır.
+
+**İcazəli ödəniş vəziyyəti keçidləri:**
+
+| Cari        | İcazəli hədəflər       |
+| ----------- | ---------------------- |
+| `not_required` | `pending`           |
+| `pending`   | `pending` · `paid` · `failed` · `refunded` |
+| `paid`      | `paid` · `refunded`    |
+| `failed`    | `failed` · `paid`      |
+| `refunded`  | `refunded` (terminal)  |
+
+**Kritik qayda:** ödənilmiş (`paid`) Registration heç vaxt `pending` və ya
+`failed` vəziyyətinə endirilmir. Köhnə/stale provider cavabı məlum uğurlu
+ödənişi üstün yazmır — daha güclü yeni vəziyyət qorunur. `refunded` terminaldır.
+
+**`paidAt`:** yalnız `pending/failed → paid` keçidində təyin edilir; artıq
+`paid` olan qeyddə mövcud `paidAt` qorunur. **`paidAmount`:** `paid` olarkən
+FastAPI-nin həlledici məbləği (`amount`) ilə yenilənir. Məbləğ `Number(...)`
+ilə təhlükəsiz çevrilir — sətir birləşməsi/floating-point səhvləri
+qarşısı alınır.
+
+**Konkurrens:** updateMany optimistik şərti yeniləmədir
+(`where: { id, paymentStatus: current }`). İki paralel zəng eyni son vəziyyətə
+(güclü/ən son icazəli vəziyyətə) qovuşur.
+
+### FastAPI → Express webhook
+
+- **Endpoint:** `POST /api/payments/webhook`
+- **Auth:** yalnız HMAC imzası. `Authorization: Bearer`/JWT **istifadə
+  olunmur** — bu server-to-server endpointdir.
+- **İmza başlığı:** `X-Payment-Webhook-Signature: <64 xarakterlik hex>`
+- **Alqoritm:** `HMAC-SHA256(PAYMENT_WEBHOOK_SECRET, xam request body)`
+  - İmza **xam baytlar** üzərində hesablanır (`express.raw` vasitəsilə) —
+    yenidən serializasiya edilmiş JSON üzərində deyil.
+  - `req.body` Buffer olaraq alınır; route `/api/payments/webhook`
+    app-level `express.json()`-dan **əvvəl** mount olunur, digər marşrutlar
+    dəyişmir.
+  - Müqayisə `crypto.timingSafeEqual` ilə aparılır; malformed imza xaricə
+    atılmır, sadəcə `401` qaytarılır.
+- **Xəta davranışları:**
+  - Əskik/yanlış/malformed imza → `401 Unauthorized` (nə State transition,
+    nə də başqa emal).
+  - `PAYMENT_WEBHOOK_SECRET` konfiqurasiya olunmayıbsa → `500`; unsigned
+    webhooklar qəbul **olunmur**.
+  - Malformed JSON → `400`; keçərsiz payload (Zod) → `400`.
+  - Bilinməyən `order_id` → `200 { unknownOrder: true }` — Registration
+    **yaradılmır** (FastAPI TƏMAS qeydlərinin sahibi deyil).
+
+**Webhook payload kontraktı:**
+
+```json
+{
+  "event_id": "unique-event-id",
+  "event_type": "payment.status_changed",
+  "order_id": "fastapi-order-id",
+  "payment_id": "fastapi-payment-id",
+  "status": "PAID",
+  "amount": "50.00",
+  "provider_transaction_id": "..."
+}
+```
+
+- `status` — FastAPI `PaymentStatus` enum dəyəridir (`PENDING` / `PAID` /
+  `FAILED` / `REFUNDED`); Express üçün eyni `mapProviderStatus` qaydası
+  işləyir.
+- `event_id` — unikal idempotency açarı.
+
+**Webhook idempotency:** `PaymentWebhookEvent` cədvəli hər `event_id`-ni
+yalnız bir dəfə "sahiblənir" (`eventId UNIQUE`). Eyni `event_id` təkrar
+göndərilsə `200 { duplicate: true }` qaytarılır və **heç bir** təkrar
+state transition baş vermir. Açardan istifadə: `order_id` →
+`Registration.paymentOrderId` ilə tapılır.
+
+**Business axını:** `route (xam body + imza yoxlaması) → controller (Zod
+validasiyası) → PaymentWebhookService → PaymentStatusService.applyPaymentStatus → Registration`.
+
+**Polling vs webhook:** hər iki mexanizm eyni `applyPaymentStatus` funksiyasını
+işlədir, ona görə stale/ardıcıllıq pozulmuş hadisələr (məs. `paid`-dan sonra
+`FAILED`) heç vaxt qiyməti endirə bilməz.
 
 ## Struktur
 

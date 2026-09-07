@@ -10,6 +10,7 @@ import { openApiDocument } from './docs/openapi'
 import { forbidden } from './lib/http-error'
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware'
 import { apiRouter } from './routes'
+import { paymentWebhookRouter } from './routes/payment.routes'
 
 const corsSettings: cors.CorsOptions = {
   credentials: true,
@@ -31,9 +32,15 @@ export function createApp() {
 
   app.set('trust proxy', 1)
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
+  app.use(morgan(isProduction ? 'tiny' : 'dev'))
+
+  // The FastAPI -> Express payment webhook is mounted before the global JSON
+  // parser so it sees the exact raw request bytes (required for HMAC
+  // verification). This route-specific parser does not affect other routes.
+  app.use('/api/payments', paymentWebhookRouter)
+
   app.use(express.json({ limit: '8mb' })) // banners/logos arrive as data URLs
   app.use(express.urlencoded({ extended: true }))
-  app.use(morgan(isProduction ? 'tiny' : 'dev'))
 
   app.use(
     cors((req, callback) => {
