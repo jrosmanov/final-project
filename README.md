@@ -325,9 +325,53 @@ mövcud istifadəçiyə aid deyilsə və ya tapılmırsa → `404`; ödəniş xi
 əlçatmazdırsa → retryable `503` (`paid`/`failed` heç vaxt yanlış təyin
 edilmir). Polling üçün təhlükəsizdir.
 
+### Ödənişli qeydiyyatın həyat dövrü (təsdiq / legv / refund)
+
+Ödəniş uğurlu olduqda ödəniş (`paid`) və qeydiyyat vəziyyəti ayrı-ayrılıqda
+idarə olunur:
+
+```text
+Paid participant:
+  payment (paid) → pending approval → organizer approved → QR/ticket active
+
+Paid guest:
+  payment (paid) → automatically approved → QR/ticket active
+```
+
+- **İştirakçı + ödənişli:** ödəniş uğurlu olsa belə qeydiyyat `pending`
+  qalır; təşkilatçı təsdiqlədikdə `approved` olur və QR/bilet aktivləşir.
+  Ödənişin uğuru **iştirakçını avtomatik təsdiqləmir**.
+- **Qonaq + ödənişli:** qəbul edilmiş qayda olaraq ödənişdən sonra qeydiyyat
+  birbaşa `approved` olur və QR göstərilir.
+
+**Ödənişli iştirakçının rədd edilməsi:**
+
+```text
+Organizer declines paid registration
+  → registration stays preserved, paymentStatus stays paid (NOT refunded)
+  → manual refund in Epoint merchant panel
+  → Epoint reports returned/refunded → FastAPI REFUNDED → webhook
+  → Express paymentStatus = refunded
+```
+
+Rədd edilmiş ödənişli qeydiyyat **silinmir** və dərhal `refunded` işarələnmir —
+ödəniş Epoint panelindən əl ilə geri qaytarılana qədər `paid` qalır və audit
+üçün qorunur. Final `paid → refunded` keçidi Step 4-ün paylaşılan
+`applyPaymentStatus` mühərriki ilə aparılır (duplikasiya yoxdur).
+
+**Qeydiyyatın ləğvi (DELETE `/api/me/registrations/:id`):**
+
+- `not_required` / `pending` / `failed` → mövcud davranış: qeydiyyat silinir,
+  refund yoxdur.
+- `paid` → qeydiyyat **silinmir**; `declined` vəziyyətinə keçir, ödəniş
+  `paid` qalır (manual refund gözlənilir).
+- `refunded` → yenidən refund cəhdi **olunmur**; qeyd qorunur.
+
+**Refundlar MVP-də avtomatik deyil** — Epoint merchant panelindən əl ilə
+aparılır; API-dən avtomatik refund endpoint-i yoxdur.
+
 **Növbəti addımlar (bu addımda yoxdur):** FastAPI → Express webhook sender,
-refund məntiqi, ölünmüş/abandoned ödənişin təmizlənməsi, ödənişli iştirakçı
-təsdiqinin/legv-in dəyişdirilməsi.
+ölünmüş/abandoned ödənişin təmizlənməsi, ödəniş retry API.
 
 ## Struktur
 

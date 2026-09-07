@@ -337,6 +337,12 @@ export async function cancelRegistration(userId: string, id: string) {
   })
   if (!registration) throw notFound('Qeydiyyat tapılmadı.')
 
+  // Paid/refunded registrations must be preserved for the manual Epoint
+  // refund lifecycle; only free, pending or failed ones may be hard-deleted.
+  const preserveForRefund =
+    registration.paymentStatus === 'paid' ||
+    registration.paymentStatus === 'refunded'
+
   await prisma.$transaction(async (tx) => {
     await tx.ticketHolder.deleteMany({
       where: {
@@ -344,7 +350,17 @@ export async function cancelRegistration(userId: string, id: string) {
         ticketId: registration.ticketCode,
       },
     })
-    await tx.registration.delete({ where: { id: registration.id } })
+
+    if (preserveForRefund) {
+      // Keep the registration/payment record auditable until Epoint confirms
+      // the refund. The ticket is revoked by moving it to declined.
+      await tx.registration.update({
+        where: { id: registration.id },
+        data: { status: 'declined' },
+      })
+    } else {
+      await tx.registration.delete({ where: { id: registration.id } })
+    }
 
     if (registration.registrationType === 'participant') {
       await tx.stand.updateMany({

@@ -28,6 +28,9 @@ export function toApplication(registration: RegistrationWithRelations) {
     submittedAt: relativeTimeAz(registration.createdAt),
     status: registration.status,
     registrationType: registration.registrationType,
+    // Organiser-facing payment state so declined paid applications can be
+    // distinguished from declining something that was never paid.
+    paymentStatus: registration.paymentStatus,
     ticketId: registration.ticketCode,
     checkedIn: registration.checkedIn,
   }

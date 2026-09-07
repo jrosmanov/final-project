@@ -142,6 +142,13 @@ export async function reviewApplication(
       },
     })
 
+    // A declined paid registration keeps paymentStatus = paid until Epoint
+    // confirms the (manual) refund. Never mark it refunded here.
+    const declinedRefundNote =
+      input.status === 'declined' && registration.paymentStatus === 'paid'
+        ? ' Ödənişiniz əl ilə (Epoint panelindən) geri qaytarılacaq.'
+        : ''
+
     await tx.notification.create({
       data: {
         userId: registration.userId,
@@ -153,7 +160,7 @@ export async function reviewApplication(
         message:
           input.status === 'approved'
             ? `${registration.event?.title} üçün iştirakçı statusunuz aktivdir. Bilet kodu: ${registration.ticketCode}`
-            : `${registration.event?.title} üçün müraciətiniz təsdiqlənmədi.`,
+            : `${registration.event?.title} üçün müraciətiniz təsdiqlənmədi.${declinedRefundNote}`,
         eventName: registration.event?.title ?? '',
       },
     })

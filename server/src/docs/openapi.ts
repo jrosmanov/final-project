@@ -186,6 +186,10 @@ export const openApiDocument = {
             enum: ['pending', 'approved', 'declined', 'completed'],
           },
           registrationType: { type: 'string', enum: ['guest', 'participant'] },
+          paymentStatus: {
+            type: 'string',
+            enum: ['not_required', 'pending', 'paid', 'failed', 'refunded'],
+          },
           ticketId: { type: 'string' },
           checkedIn: { type: 'boolean' },
         },
