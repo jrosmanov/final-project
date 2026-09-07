@@ -10,6 +10,12 @@ function required(name: string, fallback?: string): string {
   return value
 }
 
+/** Parses a millisecond duration; falls back when unset or invalid. */
+function millis(name: string, fallback: number): number {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? value : fallback
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -37,6 +43,14 @@ export const env = {
         ? origin
         : `https://${origin}`,
     ),
+  // FastAPI payment service. These are read lazily when the integration is
+  // actually used (later steps), so they may be absent during local/seed runs.
+  paymentServiceUrl:
+    process.env.PAYMENT_SERVICE_URL ?? 'http://localhost:8000',
+  paymentServiceApiKey: process.env.PAYMENT_SERVICE_API_KEY ?? '',
+  paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET ?? '',
+  paymentPollIntervalMs: millis('PAYMENT_POLL_INTERVAL_MS', 2000),
+  paymentPollTimeoutMs: millis('PAYMENT_POLL_TIMEOUT_MS', 60000),
   superAdmin: {
     username: process.env.SUPER_ADMIN_USERNAME ?? 'superadmin',
     password: process.env.SUPER_ADMIN_PASSWORD ?? 'ChangeMe#2026',

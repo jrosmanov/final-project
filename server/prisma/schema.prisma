@@ -211,7 +211,10 @@ enum RegistrationStatus {
 
 enum PaymentStatus {
   not_required
+  pending
   paid
+  failed
+  refunded
 }
 
 model Registration {
@@ -227,6 +230,14 @@ model Registration {
   status           RegistrationStatus @default(pending)
   paymentStatus    PaymentStatus      @default(not_required)
   paidAmount       Float              @default(0)
+
+  // FastAPI payment-service linkage. Set only for paid tiers (pending order /
+  // provider lifecycle); null for free and historical demo-paid registrations.
+  paymentOrderId        String? @unique @db.VarChar(64)
+  paymentUrl            String? @db.VarChar(1024)
+  providerTransactionId String? @db.VarChar(255)
+  paidAt                DateTime?
+
   ticketCode       String             @unique
   qrToken          String             @unique @db.VarChar(64)
   email            String?
@@ -238,6 +249,8 @@ model Registration {
   updatedAt        DateTime           @updatedAt
 
   @@unique([eventId, userId])
+  @@index([providerTransactionId])
+  @@index([paymentStatus])
 }
 
 model TicketTier {
