@@ -127,7 +127,60 @@ var (default 10 saniyə, `AbortController`). Xəta sinifləri: `PaymentServiceEr
 `RequestError` (400/422), `NotFoundError` (404), `ProviderError` (Epoint 502).
 **FastAPI 502 ödənişin FAILED olması demək deyil.**
 
-Bu klient hələ registration axınına qoşulmayıb — yalnız kommunikasiya qatıdır.
+### Real Epoint checkout (ödənişli qeydiyyat)
+
+Demo ödəniş mexanizmi (`demo_payment_approved` / `demo_payment_declined`)
+çıxarılıb. `POST /api/me/registrations` indi ödənişli biletlər üçün real
+FastAPI/Epoint axınını işlədir:
+
+1. Express bütün biznes yoxlamalarını (tədbir varlığı, bilet növü aidliyi,
+   tutum, duplicate, real qiymət) mövcud transaction-da aparır və qeydiyyatı
+   yaradır; `ticketCode` / `qrToken` dəyişmir.
+2. **Pulsuz bilet** → `paymentStatus = not_required`, `paymentUrl = null`;
+   FastAPI **çağrılmır**, köhnə davranış qorunur.
+3. **Ödənişli bilet** → `paymentStatus = pending`, `paidAmount = 0`
+   (placeholder). `paid` bu mərhələdə heç vaxt təyin olunmur.
+4. Transaction commit olunur (MySQL transaction xarici HTTP sorğusunu heç vaxt
+   bükmür), sonra FastAPI-yə `createPayment` çağrılır.
+5. `X-Idempotency-Key` = **Registration id** (hər retry eyni açarı işlədir).
+6. FastAPI cavabındakı `order_id` və `payment_url` Registration-a yazılır.
+7. Cavab `paymentStatus`, `paymentOrderId`, `paymentUrl` ilə qayıdır; frontend
+   istifadəçini Epoint-ə yönləndirir.
+
+Order yaradılması ödənişin təsdiqi **deyil** — `paid` yalnız FastAPI
+status/webhook/reconciliation-u vasitəsilə təyin edilir (`PaymentStatusService`
+məbləği də oradan sinxronlaşdırır). Xam kart məlumatları API-yə göndərilmir.
+
+**FastAPI-yə göndərilən sahələr:**
+
+| Sahə | Dəyər |
+| --- | --- |
+| `external_event_id` | `Event.id` |
+| `external_ticket_id` | `TicketTier.id` |
+| `event_name` / `ticket_name` | Express kataloq snapshot-ları |
+| `unit_price` | DB-dəki həlledici `TicketTier.price` (klientdən deyil) |
+| `currency` | `AZN` |
+| `quantity` | `1` |
+| `customer_name` | autentifikasiya olunmuş istifadəçinin adı |
+| `customer_email` | qeydiyyat emaili |
+| `customer_reference` | `Registration.id` |
+
+**Ödəniş xidməti uğursuzluq davranışı:** FastAPI ödəniş yarada bilmirsə
+(timeout/şəbəkə/config/422/502 və ya `payment_url` boşdursa):
+
+- yeni yaradılmış `pending` qeydiyyat və onun `ticketHolder`/bildirişi
+  best-effort silinir — istifadəçi ödənilə bilməyən "normal görünüşlü"
+  qeydiyyatla qalmır;
+- `503` (server-side, təkrarlana bilən) xəta qaytarılır;
+- `paymentStatus = failed` heç vaxt təyin **olunmur** — `failed` ödənişin
+  özünün müvəffəqiyyətsizliyidir, "backendlər FastAPI-yə çata bilmədi"
+  mənasına gəlmir;
+- FastAPI stack trace-ləri, API açarları və ya Epoint hesab məlumatları
+  xaricə sızmır.
+
+**İdempotency:** eyni Registration id eyni `X-Idempotency-Key` olaraq yenidən
+istifadə olunur. FastAPI eyni açar üçün mövcud orderi qaytarırsa, o order bu
+Registration-a aid kimi saxlanılır və təkrar Epoint sessiyası yaradılmır.
 
 ### PaymentStatusService (ödəniş vəziyyəti sinxronizasiyası)
 
@@ -227,6 +280,11 @@ validasiyası) → PaymentWebhookService → PaymentStatusService.applyPaymentSt
 **Polling vs webhook:** hər iki mexanizm eyni `applyPaymentStatus` funksiyasını
 işlədir, ona görə stale/ardıcıllıq pozulmuş hadisələr (məs. `paid`-dan sonra
 `FAILED`) heç vaxt qiyməti endirə bilməz.
+
+**Növbəti addımlar (bu addımda yoxdur):** frontend ödəniş polling-i, nəticə
+səhifəsi, Epoint redirect UI, FastAPI webhook sender, refund məntiqi,
+ölünmüş/abandoned ödənişin təmizlənməsi, ödənişli iştirakçı təsdiqi və
+legv-i əlavə etmə.
 
 ## Struktur
 

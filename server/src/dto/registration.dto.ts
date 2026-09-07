@@ -59,6 +59,8 @@ export function toMyRegistration(registration: RegistrationWithRelations) {
     ticketTypeName: registration.ticketTier?.name ?? '',
     ticketPrice: registration.paidAmount,
     paymentStatus: registration.paymentStatus,
+    paymentOrderId: registration.paymentOrderId ?? null,
+    paymentUrl: registration.paymentUrl ?? null,
     checkedIn: registration.checkedIn,
     email: registration.email ?? '',
   }

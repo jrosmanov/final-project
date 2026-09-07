@@ -4,6 +4,7 @@ import type { Company } from '@prisma/client'
 import { toMyRegistration } from '../dto/registration.dto'
 import { prisma } from '../lib/prisma'
 import * as companyService from './company.service'
+import { paymentServiceClient } from './payment-client.service'
 import * as registrationService from './registration.service'
 import * as standService from './stand.service'
 
@@ -140,7 +141,7 @@ test('approved event selector query excludes pending and declined registrations'
   })
 })
 
-test('paid guest registration uses the server event and activates its ticket', async () => {
+test('paid guest registration creates a pending registration and a real payment order', async () => {
   const paidEvent = {
     ...event,
     id: 'event-paid',
@@ -193,8 +194,33 @@ test('paid guest registration uses the server event and activates its ticket', a
             return data
           },
         },
-        notification: { create: async () => ({}) },
+        notification: { create: async () => ({ id: 'notif-paid' }) },
       }),
+  )
+
+  let paymentInput: unknown
+  let idempotencyKey: string | undefined
+  mockMethod(
+    paymentServiceClient,
+    'createPayment',
+    async (input: unknown, key: string) => {
+      paymentInput = input
+      idempotencyKey = key
+      return {
+        order_id: 'order-123',
+        payment_id: 'pay-123',
+        payment_url: 'https://epoint.example/checkout/order-123',
+      }
+    },
+  )
+  let updateData: Record<string, unknown> | undefined
+  mockMethod(
+    prisma.registration,
+    'update',
+    async ({ data }: { data: Record<string, unknown> }) => {
+      updateData = data
+      return { ...tier, ...data }
+    },
   )
 
   const result = await registrationService.createRegistration(user.id, {
@@ -204,16 +230,40 @@ test('paid guest registration uses the server event and activates its ticket', a
     email: 'real.user@example.com',
     company: '',
     jobRole: '',
-    paymentToken: 'demo_payment_approved',
   })
 
   assert.equal(createdData?.eventId, paidEvent.id)
   assert.equal(createdData?.status, 'approved')
-  assert.equal(createdData?.paidAmount, tier.price)
-  assert.equal(createdData?.paymentStatus, 'paid')
+  assert.equal(createdData?.paymentStatus, 'pending')
+  assert.equal(createdData?.paidAmount, 0)
   assert.equal(holderData?.tierId, tier.id)
+
+  // FastAPI was called exactly once with the authoritative catalog data and
+  // the Registration id as the idempotency key.
+  assert.deepEqual(paymentInput, {
+    external_event_id: paidEvent.id,
+    external_ticket_id: tier.id,
+    event_name: paidEvent.title,
+    ticket_name: tier.name,
+    unit_price: tier.price,
+    currency: 'AZN',
+    quantity: 1,
+    customer_name: user.name,
+    customer_email: 'real.user@example.com',
+    customer_reference: 'registration-paid',
+  })
+  assert.equal(idempotencyKey, 'registration-paid')
+  assert.deepEqual(updateData, {
+    paymentOrderId: 'order-123',
+    paymentUrl: 'https://epoint.example/checkout/order-123',
+  })
+
   assert.equal(result.eventId, paidEvent.slug)
+  assert.equal(result.status, 'active-guest')
   assert.equal(result.ticketActive, true)
+  assert.equal(result.paymentStatus, 'pending')
+  assert.equal(result.paymentOrderId, 'order-123')
+  assert.equal(result.paymentUrl, 'https://epoint.example/checkout/order-123')
   assert.match(result.ticketCode, /\S/)
   assert.match(result.qrToken, /^[A-Za-z0-9_-]{43}$/)
 })
@@ -291,56 +341,6 @@ test('registration rejects a sold-out ticket type', async () => {
     (error: { status?: number }) => error.status === 400,
   )
   assert.equal(registrationCreated, false)
-})
-
-test('declined demo payment creates neither registration nor ticket', async () => {
-  let registrationCreated = false
-  let ticketCreated = false
-  const paidTier = {
-    id: 'tier-paid',
-    eventId: event.id,
-    name: 'Paid',
-    price: 45,
-    allocation: 10,
-    active: true,
-  }
-  mockMethod(
-    prisma,
-    '$transaction',
-    async (callback: (tx: unknown) => unknown) =>
-      callback({
-        user: { findUniqueOrThrow: async () => user },
-        event: { findFirst: async () => event },
-        registration: {
-          findUnique: async () => null,
-          create: async () => {
-            registrationCreated = true
-          },
-        },
-        ticketTier: { findFirst: async () => paidTier },
-        ticketHolder: {
-          count: async () => 0,
-          create: async () => {
-            ticketCreated = true
-          },
-        },
-      }),
-  )
-
-  await assert.rejects(
-    registrationService.createRegistration(user.id, {
-      eventId: event.id,
-      ticketTypeId: paidTier.id,
-      registrationType: 'guest',
-      email: 'real.user@example.com',
-      company: '',
-      jobRole: '',
-      paymentToken: 'demo_payment_declined',
-    }),
-    (error: { status?: number }) => error.status === 400,
-  )
-  assert.equal(registrationCreated, false)
-  assert.equal(ticketCreated, false)
 })
 
 test('approval activates participant role and ticket eligibility atomically', async () => {

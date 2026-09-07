@@ -2,10 +2,15 @@ import type { Prisma } from '@prisma/client'
 import { toPublicEvent } from '../dto/event.dto'
 import { toMyRegistration } from '../dto/registration.dto'
 import { toPublicUser } from '../dto/user.dto'
-import { badRequest, conflict, notFound } from '../lib/http-error'
+import { badRequest, conflict, HttpError, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 import { eventTicketCode, registrationQrToken } from '../utils/id.util'
 import { eventInclude, resolveAccessibleStandEvent } from './catalog.service'
+import {
+  PaymentServiceError,
+  PaymentServiceUnavailableError,
+  paymentServiceClient,
+} from './payment-client.service'
 import type {
   CreateRegistrationInput,
   ProfileUpdateInput,
@@ -81,11 +86,26 @@ export async function listMyApprovedEvents(userId: string) {
   return registrations.map((registration) => toPublicEvent(registration.event))
 }
 
+/** Platform currency. FastAPI is the authority for the final paid amount. */
+const PAYMENT_CURRENCY = 'AZN'
+const PAYMENT_QUANTITY = 1
+
+/**
+ * Creates a registration and, for paid tiers, a real FastAPI/Epoint payment
+ * order.
+ *
+ * The database transaction (validation, capacity, registration + ticket
+ * creation) is committed first; FastAPI is then called with the Registration
+ * id as the idempotency key, so a MySQL transaction never wraps an external
+ * HTTP request. On any payment-service failure the just-created pending
+ * registration is removed and a server-side error is returned — a client
+ * retry then starts from a clean state.
+ */
 export async function createRegistration(
   userId: string,
   input: CreateRegistrationInput,
 ) {
-  const registration = await prisma.$transaction(
+  const { created, notificationId, isPaid } = await prisma.$transaction(
     async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: userId } })
       const event = await tx.event.findFirst({
@@ -123,17 +143,8 @@ export async function createRegistration(
         throw badRequest('Bu bilet növü üzrə yerlər dolub.')
       }
 
-      // This project has no real provider. The browser converts its in-memory
-      // demo card result into a non-sensitive token; raw card values never
-      // cross the API boundary.
-      if (
-        ticketTier.price > 0 &&
-        input.paymentToken !== 'demo_payment_approved'
-      ) {
-        throw badRequest(
-          'Demo ödəniş uğursuz oldu. Kartı yoxlayıb yenidən sınayın.',
-        )
-      }
+      // Authoritative price from the database tier; never from the client.
+      const isPaid = ticketTier.price > 0
 
       const ticketCode = eventTicketCode(event.title, user.name)
       const qrToken = registrationQrToken()
@@ -145,8 +156,11 @@ export async function createRegistration(
           registrationType: input.registrationType,
           // Guests are confirmed instantly; participants need organiser review.
           status: input.registrationType === 'guest' ? 'approved' : 'pending',
-          paymentStatus: ticketTier.price > 0 ? 'paid' : 'not_required',
-          paidAmount: ticketTier.price,
+          // A paid registration is only pending until FastAPI/Epoint confirms
+          // the payment; paidAmount is synced later from the authoritative
+          // amount by PaymentStatusService.
+          paymentStatus: isPaid ? 'pending' : 'not_required',
+          paidAmount: 0,
           ticketCode,
           qrToken,
           email: input.email,
@@ -166,7 +180,7 @@ export async function createRegistration(
         },
       })
 
-      await tx.notification.create({
+      const notification = await tx.notification.create({
         data: {
           userId,
           kind: 'event',
@@ -179,12 +193,92 @@ export async function createRegistration(
         },
       })
 
-      return created
+      return { created, notificationId: notification.id, isPaid }
     },
     { isolationLevel: 'Serializable' },
   )
 
-  return toMyRegistration(registration)
+  if (isPaid) {
+    try {
+      const payment = await paymentServiceClient.createPayment(
+        {
+          external_event_id: created.eventId,
+          external_ticket_id: created.ticketTierId!,
+          // Catalog snapshots are Express-side; FastAPI never resolves them.
+          event_name: created.event?.title ?? '',
+          ticket_name: created.ticketTier?.name ?? '',
+          unit_price: created.ticketTier?.price ?? 0,
+          currency: PAYMENT_CURRENCY,
+          quantity: PAYMENT_QUANTITY,
+          customer_name: created.user?.name ?? '',
+          customer_email: input.email,
+          customer_reference: created.id,
+        },
+        created.id,
+      )
+
+      // Creating an order is not proof of payment, but without a redirect URL
+      // the registration could never be paid — treat it as a failure.
+      if (!payment.payment_url) {
+        throw new PaymentServiceUnavailableError(
+          'createPayment',
+          'payment service returned no payment redirect URL',
+        )
+      }
+
+      await prisma.registration.update({
+        where: { id: created.id },
+        data: {
+          paymentOrderId: payment.order_id,
+          paymentUrl: payment.payment_url,
+        },
+      })
+      created.paymentOrderId = payment.order_id
+      created.paymentUrl = payment.payment_url
+    } catch (error) {
+      await removePendingRegistration(
+        created.id,
+        created.eventId,
+        created.ticketCode,
+        notificationId,
+      )
+      if (error instanceof PaymentServiceError) {
+        // Never claim an Epoint payment "failed" when the problem was
+        // FastAPI/network/timeout. This is a server-side, retryable error.
+        console.error(error)
+        throw new HttpError(
+          503,
+          'Ödəniş xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin.',
+        )
+      }
+      throw error
+    }
+  }
+
+  return toMyRegistration(created)
+}
+
+/**
+ * Best-effort rollback of a pending registration whose payment order could
+ * not be created. Errors are logged but never mask the original failure.
+ */
+async function removePendingRegistration(
+  registrationId: string,
+  eventId: string,
+  ticketCode: string,
+  notificationId: string,
+) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.ticketHolder.deleteMany({
+        where: { eventId, ticketId: ticketCode },
+      })
+      await tx.notification.deleteMany({ where: { id: notificationId } })
+      await tx.registration.delete({ where: { id: registrationId } })
+    })
+  } catch (error) {
+    console.error('Failed to clean up pending registration', error)
+  }
 }
 
 export async function cancelRegistration(userId: string, id: string) {

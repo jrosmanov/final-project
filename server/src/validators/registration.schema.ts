@@ -35,9 +35,6 @@ export const createRegistrationSchema = z
       .union([professionalRoleSchema, z.literal('')])
       .optional()
       .default(''),
-    paymentToken: z
-      .enum(['demo_payment_approved', 'demo_payment_declined'])
-      .optional(),
   })
   .superRefine((input, context) => {
     if (input.registrationType === 'participant' && !input.jobRole) {
