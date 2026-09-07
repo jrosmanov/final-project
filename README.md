@@ -98,6 +98,36 @@ npx prisma studio    # baza brauzeri
 
 `RESET_DATA=true npm run seed` — super admin xaric bütün məlumatları silir.
 
+## Ödəniş inteqrasiyası (Epoint / FastAPI)
+
+Express `PaymentServiceClient` vasitəsilə ayrıca **FastAPI** mikroservisi ilə HTTP
+üçün əlaqə saxlayır (`server/src/services/payment-client.service.ts`):
+
+```text
+Express (main backend)  ──HTTP──▶  FastAPI payment service  ──▶  Epoint
+```
+
+- `PAYMENT_SERVICE_URL` — FastAPI-nin base URL (default `http://localhost:8000`).
+- `PAYMENT_SERVICE_API_KEY` — servislərarası auth (`Authorization: Bearer <key>`).
+- `PAYMENT_WEBHOOK_SECRET` — gələcək webhook imza yoxlaması üçün (hələ istifadə olunmur).
+- `PAYMENT_POLL_INTERVAL_MS` / `PAYMENT_POLL_TIMEOUT_MS` — gələcək polling üçün.
+
+Mövcud əməliyyatlar:
+
+| Metod | HTTP | İstifadə |
+| --- | --- | --- |
+| `createPayment(input, idempotencyKey)` | `POST /api/payments` | Epoint ödəniş sessiyası yaradır; `X-Idempotency-Key` = Registration id |
+| `getOrderStatus(orderId)` | `GET /api/payments/{order_id}/status` | Ödəniş vəziyyətini oxuyur/reconcile edir |
+
+Klient `unit_price` göndərir, **məbləği özü hesablamır** — həlledici məbləğ
+(`unit_price × quantity`) FastAPI tərəfində hesablanır. Hər sorğunun timeout-u
+var (default 10 saniyə, `AbortController`). Xəta sinifləri: `PaymentServiceError`
+əsas sinfindən `ConfigError`, `UnavailableError` (şəbəkə/timeout/5xx/503/401),
+`RequestError` (400/422), `NotFoundError` (404), `ProviderError` (Epoint 502).
+**FastAPI 502 ödənişin FAILED olması demək deyil.**
+
+Bu klient hələ registration axınına qoşulmayıb — yalnız kommunikasiya qatıdır.
+
 ## Struktur
 
 ```text
