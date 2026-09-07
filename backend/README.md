@@ -1,11 +1,30 @@
 # E-Bilet Payment Backend
 
-Standalone FastAPI + PostgreSQL backend for the E-Bilet event/ticketing React
-project. It provides database models (Event, Ticket, Order, Payment,
-IssuedTicket), Alembic migrations, Epoint payment creation/callbacks/status
-reconciliation, and ticket issuance (secure HMAC-signed QR + PDF). Frontend
-integration, ticket delivery (email/SMS), QR scanning/check-in and
-authentication are intentionally **not implemented yet**.
+FastAPI + PostgreSQL payment microservice for the **TƏMAS** event platform (and
+the legacy E-Bilet React project). It owns **payment processing and Epoint
+integration**: database models (Order, Payment, IssuedTicket), Alembic
+migrations, Epoint payment creation/callbacks/status reconciliation, and ticket
+issuance (secure HMAC-signed QR + PDF).
+
+Since the TƏMAS Express backend is the application/business source of truth,
+FastAPI can also act as a pure payment service for it: Express-originated
+payments do **not** require a local FastAPI Event/Ticket row, and Express and
+FastAPI use **separate databases** connected over HTTP.
+
+```text
+TƏMAS Frontend
+      ↓
+Express Backend     (source of truth: users, events, ticket tiers,
+      |              registrations, check-in, analytics)
+      ↓ HTTP (Bearer API key)
+FastAPI Payment Service   (source of truth: orders, payments, Epoint,
+      ↓                    callbacks, reconciliation)
+Epoint
+```
+
+What remains **not implemented yet**: outbound webhooks (FastAPI → Express),
+ticket delivery (email/SMS), QR scanning/check-in, and user-facing
+authentication.
 
 ## Technology stack
 
@@ -27,6 +46,7 @@ backend/
 │   ├── config.py            # Pydantic settings (env vars)
 │   ├── database.py          # Engine, session factory, get_db dependency
 │   ├── api/
+│   │   ├── dependencies.py  # Service-to-service Bearer API-key auth
 │   │   ├── health.py        # GET /health
 │   │   ├── payments.py      # POST /api/payments, callback, status, issue-ticket
 │   │   └── tickets.py       # Ticket retrieval + PDF download
@@ -465,7 +485,205 @@ curl http://127.0.0.1:8000/api/tickets/<ticket-uuid>/pdf --output ticket.pdf
 New environment variables: `QR_SECRET`, `TICKET_STORAGE_DIR`,
 `TICKET_EXPIRY_DAYS` (see `.env.example`).
 
-## Web app purchase-flow integration
+## TƏMAS / Express integration
+
+### Architecture
+
+```text
+TƏMAS Frontend
+      ↓
+Express Backend            (source of truth: users, companies, events,
+      |                     ticket tiers, registrations, check-in, analytics)
+      ↓ HTTP
+FastAPI Payment Service    (source of truth: orders, payments, Epoint,
+      ↓                     callbacks, reconciliation)
+Epoint
+```
+
+Reasoning:
+
+* **Express is the application/business source of truth.** It owns Event and
+  TicketTier data; FastAPI never reads Express prices from its own catalogue.
+* **FastAPI is responsible for payment processing/Epoint.** It creates Orders +
+  Payments, talks to Epoint, verifies callbacks and reconciles status.
+* **Express and FastAPI use separate databases** (MySQL + Prisma on Express,
+  PostgreSQL + SQLAlchemy on FastAPI). Services talk over HTTP only.
+* **No FastAPI Event/Ticket row is required for Express-originated payments.**
+  Orders reference Express entities by opaque external identifiers (not DB
+  foreign keys) and carry name/price snapshots.
+* **TƏMAS tickets remain in Express.** TƏMAS continues to use
+  `Registration.ticketCode` / `Registration.qrToken` and its existing frontend
+  QR/PDF behavior. FastAPI `IssuedTicket`/signed-QR/PDF is **not** part of the
+  Express integration and is only kept for the legacy E-Bilet flow.
+
+### Payment creation API — `POST /api/payments`
+
+Express-originated request body:
+
+```json
+{
+  "external_event_id": "<Express event cuid>",
+  "external_ticket_id": "<Express TicketTier cuid>",
+  "event_name": "Baku Tech Summit",
+  "ticket_name": "Standard",
+  "unit_price": "25.00",
+  "currency": "AZN",
+  "quantity": 2,
+  "customer_name": "John Doe",
+  "customer_email": "john@example.com",
+  "customer_reference": "<Express Registration id>"
+}
+```
+
+Required/optional fields:
+
+| Field | Required | Notes |
+|-------|----------|-------|
+| `external_event_id` | no | Express Event id (identifier only, not a FK) |
+| `external_ticket_id` | no | Express TicketTier id (identifier only, not a FK) |
+| `event_name` | no | snapshot of the event title |
+| `ticket_name` | no | snapshot of the ticket tier name |
+| `unit_price` | **yes (Express flow)** | authoritative unit price from Express |
+| `currency` | no | defaults to `EPOINT_CURRENCY` |
+| `quantity` | yes | positive integer |
+| `customer_name` | yes | |
+| `customer_email` | yes | |
+| `customer_reference` | no | Express Registration id (also used as `X-Idempotency-Key`) |
+
+Required headers:
+
+* `Authorization: Bearer <PAYMENT_SERVICE_API_KEY>` (service-to-service auth)
+* `X-Idempotency-Key: <Express Registration id>` (optional but recommended)
+
+**Pricing rule:** Express supplies the authoritative `unit_price`; FastAPI
+calculates the final amount as `unit_price × quantity` **server-side**.
+A client-provided total `amount` is never trusted. If Express later changes a
+ticket tier's name/price, the historical order still keeps the snapshots that
+were used when the payment was created.
+
+**Response (`201`/`200`):**
+
+```json
+{
+  "order_id": "...",
+  "payment_id": "...",
+  "payment_url": "https://epoint.az/..."
+}
+```
+
+**Error behavior:**
+
+* `401` — missing/invalid service API key
+* `422` — invalid payload (e.g. `ticket_id` and `unit_price` both supplied,
+  or neither)
+* `404` — legacy flow only: unknown `ticket_id`
+* `502` — Epoint unavailable / rejected the payment
+
+**Backwards compatibility:** the legacy catalogue flow still works by sending
+`ticket_id` instead of `unit_price`. In that mode the price is read from the
+local FastAPI Ticket row. `ticket_id` and `unit_price` are mutually exclusive.
+
+### Payment status API — `GET /api/payments/{order_id}/status`
+
+Requires `Authorization: Bearer <PAYMENT_SERVICE_API_KEY>`. Reconciles the
+payment against Epoint (when a provider transaction exists) using the same
+finalization logic as the callback, and returns the internal + provider state:
+
+```json
+{
+  "order_id": "...",
+  "order_status": "PENDING | PAID | FAILED | REFUNDED",
+  "payment_id": "...",
+  "payment_status": "PENDING | PAID | FAILED | REFUNDED",
+  "provider_status": "success|failed|error|server_error|returned|new|null",
+  "provider_transaction_id": "te_...",
+  "amount": "50.00",
+  "reconciliation": "finalized|duplicate|noop|conflict_ignored|unavailable|..."
+}
+```
+
+Works for Express-originated orders that have no local FastAPI Event/Ticket.
+A temporary Epoint/network failure leaves the internal state unchanged.
+
+### Service authentication
+
+Internal payment endpoints (`POST /api/payments`,
+`GET /api/payments/{order_id}/status`,
+`POST /api/payments/{order_id}/issue-ticket`) require:
+
+```text
+Authorization: Bearer <PAYMENT_SERVICE_API_KEY>
+```
+
+This is **service-to-service authentication** between Express and FastAPI. The
+`PAYMENT_SERVICE_API_KEY` must match the value configured on the Express
+backend. The Epoint provider callback
+(`POST /api/payments/epoint/callback`) and `/health` are deliberately **NOT**
+protected by this key — the callback uses Epoint's own signature-verification
+mechanism.
+
+### Idempotency
+
+`POST /api/payments` is idempotent when the caller sends `X-Idempotency-Key`.
+The recommended key is the Express **Registration id**, which is also stored as
+`orders.customer_reference`.
+
+* First request → creates Order, Payment, an Epoint payment session, and
+  returns the redirect info.
+* Retry with the **same** key → returns the existing order/payment result and
+  **never** creates another Epoint session or Order.
+* Concurrent requests with the same key are handled by a **database unique
+  constraint** on `orders.idempotency_key` plus an `INSERT`-race replay in the
+  service, so two simultaneous requests cannot create duplicate orders.
+* Idempotency survives process restarts (persisted in PostgreSQL, not in
+  memory).
+
+### External identifiers
+
+`external_event_id`, `external_ticket_id` and `customer_reference` refer to
+Express entities (Event, TicketTier, Registration). They are identifiers only
+and are **not database foreign keys** — Express uses MySQL and FastAPI uses
+PostgreSQL, so there is no cross-database constraint.
+
+### Refunds (current MVP decision)
+
+Automatic refunds are **not** supported:
+
+```text
+Manual refund in Epoint merchant panel
+        ↓
+Epoint returned / refunded status
+        ↓
+FastAPI payment becomes REFUNDED
+```
+
+The existing callback/status mapping for `returned` → `REFUNDED` is preserved.
+A webhook will later notify Express; that step is **not implemented yet**.
+
+### TƏMAS ticket handling
+
+TƏMAS uses Express `Registration.ticketCode` / `Registration.qrToken` and the
+existing frontend QR/PDF behavior. FastAPI `IssueTicket`/signed-QR/PDF is kept
+in the codebase for the legacy flow but is **not** connected to the Express
+registration flow.
+
+### Configuration
+
+All new environment variables (see `.env.example`; never commit real values):
+
+```env
+PAYMENT_SERVICE_API_KEY=
+PAYMENT_WEBHOOK_URL=
+PAYMENT_WEBHOOK_SECRET=
+```
+
+`PAYMENT_WEBHOOK_URL`/`PAYMENT_WEBHOOK_SECRET` are prepared for the future
+webhook step (not yet used). `PAYMENT_SERVICE_API_KEY` is validated only when a
+protected endpoint is called; leave it empty and the endpoints return `503`.
+
+---
+
+## Web app purchase-flow integration (legacy E-Bilet)
 
 The React web app drives the purchase through these backend endpoints:
 

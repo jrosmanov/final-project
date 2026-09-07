@@ -12,6 +12,16 @@ class Settings(BaseSettings):
         "postgresql+psycopg://postgres:postgres@localhost:5432/e_bilet"
     )
 
+    # Service-to-service authentication: the Express backend must send
+    # `Authorization: Bearer <PAYMENT_SERVICE_API_KEY>` to internal payment
+    # endpoints. Never commit a real value.
+    PAYMENT_SERVICE_API_KEY: str = ""
+
+    # Outbound webhooks to the Express backend (payment/order transitions).
+    # Configured now so the webhook step later only needs the sender logic.
+    PAYMENT_WEBHOOK_URL: str = ""
+    PAYMENT_WEBHOOK_SECRET: str = ""
+
     EPOINT_PUBLIC_KEY: str = ""
     EPOINT_PRIVATE_KEY: str = ""
     EPOINT_API_URL: str = "https://epoint.az/api/1/request"

@@ -15,6 +15,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -22,6 +23,7 @@ from app.models.order import Order, OrderStatus
 from app.models.payment import Payment, PaymentProvider, PaymentStatus
 from app.models.ticket import Ticket
 from app.schemas.epoint_callback import EpointCallbackData
+from app.schemas.payment import PaymentCreateRequest
 from app.services.epoint import InvalidEpointData, InvalidEpointSignature
 from app.services.epoint_client import (
     EpointApiError,
@@ -102,31 +104,47 @@ class PaymentService:
     async def create_payment(
         self,
         *,
-        ticket_id: UUID,
-        quantity: int,
-        customer_name: str,
-        customer_email: str,
+        request: PaymentCreateRequest,
+        idempotency_key: str | None = None,
     ) -> dict[str, object]:
-        if quantity < 1:
+        """Create an Order + Epoint Payment and return the redirect info.
+
+        Idempotent when ``idempotency_key`` is supplied: a previously created
+        order with the same key is returned as-is instead of creating a new
+        Epoint session. The key must be persisted so idempotency survives
+        restarts.
+        """
+        if request.quantity < 1:
             raise InvalidQuantityError("quantity must be positive")
 
-        ticket = self.db.get(Ticket, ticket_id)
-        if ticket is None:
-            raise TicketNotFoundError(f"ticket {ticket_id} not found")
+        if idempotency_key:
+            existing = self._find_order_by_idempotency_key(idempotency_key)
+            if existing is not None:
+                logger.info(
+                    "Idempotent replay order=%s key=%s",
+                    existing.id,
+                    idempotency_key,
+                )
+                return self._order_response(existing)
 
-        amount = self._calculate_amount(ticket, quantity)
+        if request.ticket_id is not None:
+            order_kwargs, amount, ticket_name = self._catalogue_sources(request)
+        else:
+            order_kwargs, amount, ticket_name = self._express_sources(request)
 
         order = Order(
-            event_id=ticket.event_id,
-            ticket_id=ticket.id,
-            customer_name=customer_name,
-            customer_email=customer_email,
-            quantity=quantity,
-            amount=amount,
             status=OrderStatus.PENDING,
+            quantity=request.quantity,
+            amount=amount,
+            customer_name=request.customer_name,
+            customer_email=request.customer_email,
+            idempotency_key=idempotency_key,
+            **order_kwargs,
         )
         self.db.add(order)
-        self.db.flush()
+        replay = self._flush_or_replay(order, idempotency_key)
+        if replay is not None:
+            return self._order_response(replay)
 
         payment = Payment(
             order_id=order.id,
@@ -140,7 +158,7 @@ class PaymentService:
         logger.info(
             "Payment creation attempt: order=%s quantity=%s amount=%s",
             order.id,
-            quantity,
+            request.quantity,
             amount,
         )
 
@@ -148,8 +166,12 @@ class PaymentService:
             result = await self.epoint_client.create_payment(
                 amount=str(amount),
                 order_id=str(order.id),
-                description=self._build_description(ticket, quantity),
-                currency=settings.EPOINT_CURRENCY,
+                description=self._build_description(
+                    ticket_name=ticket_name,
+                    event_name=order.event_name,
+                    quantity=request.quantity,
+                ),
+                currency=order.currency,
                 language=settings.EPOINT_LANGUAGE,
                 success_redirect_url=self._render_redirect_url(
                     settings.EPOINT_SUCCESS_REDIRECT_URL, order.id
@@ -184,19 +206,112 @@ class PaymentService:
             result.transaction_id,
         )
 
+        return self._order_response(order)
+
+    def _catalogue_sources(
+        self, request: PaymentCreateRequest
+    ) -> tuple[dict[str, object], Decimal, str]:
+        """Price/order data for the legacy FastAPI-catalogue flow.
+
+        Price and identity come from the local Ticket row; ``unit_price`` is
+        intentionally left NULL because the price source lives in the
+        catalogue, not in an Express price snapshot.
+        """
+        ticket = self.db.get(Ticket, request.ticket_id)
+        if ticket is None:
+            raise TicketNotFoundError(f"ticket {request.ticket_id} not found")
+        unit_price = self._as_decimal(ticket.price)
+        amount = self._calculate_amount(unit_price, request.quantity)
+        kwargs: dict[str, object] = {
+            "event_id": ticket.event_id,
+            "ticket_id": ticket.id,
+            "currency": settings.EPOINT_CURRENCY,
+        }
+        return kwargs, amount, ticket.name
+
+    def _express_sources(
+        self, request: PaymentCreateRequest
+    ) -> tuple[dict[str, object], Decimal, str]:
+        """Price/order data for the Express-originated flow.
+
+        Express is the source of truth for the ticket tier: FastAPI must NOT
+        read the price from its own Ticket table, and must not trust a
+        client-supplied total amount.
+        """
+        assert request.unit_price is not None  # enforced by the schema
+        unit_price = request.unit_price
+        amount = self._calculate_amount(unit_price, request.quantity)
+        kwargs: dict[str, object] = {
+            "external_event_id": request.external_event_id,
+            "external_ticket_id": request.external_ticket_id,
+            "event_name": request.event_name,
+            "ticket_name": request.ticket_name,
+            "customer_reference": request.customer_reference,
+            "unit_price": unit_price,
+            "currency": request.currency or settings.EPOINT_CURRENCY,
+        }
+        return kwargs, amount, request.ticket_name or "ticket"
+
+    def _flush_or_replay(
+        self, order: Order, idempotency_key: str | None
+    ) -> Order | None:
+        """Flush the order row, or return the winner on a duplicate-key race.
+
+        Two concurrent requests with the same idempotency key both pass the
+        earlier lookup, then one wins the unique insert. The loser hits
+        IntegrityError here and is answered with the winner's order instead of
+        a 500. Returns ``None`` when this request committed its own row.
+        """
+        try:
+            self.db.flush()
+        except IntegrityError:
+            self.db.rollback()
+            existing = self._find_order_by_idempotency_key(idempotency_key)
+            if existing is None:
+                raise
+            logger.info(
+                "Idempotent replay after insert race order=%s key=%s",
+                existing.id,
+                idempotency_key,
+            )
+            return existing
+        return None
+
+    def _find_order_by_idempotency_key(self, key: str) -> Order | None:
+        return (
+            self.db.query(Order)
+            .filter(Order.idempotency_key == key)
+            .first()
+        )
+
+    def _order_response(self, order: Order) -> dict[str, object]:
+        payment = self._find_payment(order)
         return {
             "order_id": order.id,
             "payment_id": payment.id,
             "payment_url": payment.payment_url,
         }
 
-    def _calculate_amount(self, ticket: Ticket, quantity: int) -> Decimal:
-        if not isinstance(ticket.price, Decimal):
-            return Decimal(str(ticket.price)) * quantity
-        return ticket.price * quantity
+    @staticmethod
+    def _as_decimal(value: Decimal | float | str | None) -> Decimal:
+        if isinstance(value, Decimal):
+            return value
+        return Decimal(str(value))
 
-    def _build_description(self, ticket: Ticket, quantity: int) -> str:
-        return f"E-Bilet: {ticket.name} x{quantity}"
+    @staticmethod
+    def _calculate_amount(unit_price: Decimal, quantity: int) -> Decimal:
+        return unit_price * quantity
+
+    @staticmethod
+    def _build_description(
+        *,
+        ticket_name: str,
+        event_name: str | None,
+        quantity: int,
+    ) -> str:
+        if event_name:
+            return f"{event_name}: {ticket_name} x{quantity}"
+        return f"E-Bilet: {ticket_name} x{quantity}"
 
     def _render_redirect_url(self, template: str | None, order_id: UUID) -> str | None:
         if not template:

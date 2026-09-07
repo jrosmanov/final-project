@@ -6,6 +6,7 @@ os.environ.setdefault(
 )
 os.environ.setdefault("QR_SECRET", "test-qr-secret")
 os.environ.setdefault("TICKET_STORAGE_DIR", "storage/tickets")
+os.environ.setdefault("PAYMENT_SERVICE_API_KEY", "test-service-api-key")
 
 import json
 from collections.abc import Generator
@@ -26,8 +27,13 @@ from app.services.epoint_client import EpointClient, get_epoint_client
 
 TEST_PUBLIC_KEY = "i000000001"
 TEST_PRIVATE_KEY = "test-private-key-for-unit-tests"
+TEST_SERVICE_API_KEY = "test-service-api-key"
 FAKE_REDIRECT_URL = "https://bank.gateway.example/pay"
 FAKE_TRANSACTION = "te_test_0000000001"
+
+# Internal payment endpoints require service-to-service auth. Baked into the
+# API client fixtures (callback/health stay unauthenticated).
+SERVICE_AUTH_HEADERS = {"Authorization": f"Bearer {TEST_SERVICE_API_KEY}"}
 
 
 class FakeEpointTransport(httpx.AsyncBaseTransport):
@@ -202,7 +208,7 @@ def make_api_client(session_factory):
             transport=transport,
         )
         app.dependency_overrides[get_epoint_client] = lambda: client_epoint
-        tc = TestClient(app)
+        tc = TestClient(app, headers=SERVICE_AUTH_HEADERS)
         tc.epoint_transport = transport
         clients.append(tc)
         return tc
@@ -234,7 +240,7 @@ def status_client(session_factory):
             transport=transport,
         )
         app.dependency_overrides[get_epoint_client] = lambda: client_epoint
-        tc = TestClient(app)
+        tc = TestClient(app, headers=SERVICE_AUTH_HEADERS)
         tc.epoint_transport = transport
         clients.append(tc)
         return tc
@@ -243,11 +249,6 @@ def status_client(session_factory):
     for tc in clients:
         tc.close()
     app.dependency_overrides.clear()
-
-
-@pytest.fixture()
-def seed_order_and_payment_fixture():
-    return seed_order_and_payment
 
 
 @pytest.fixture()
@@ -263,7 +264,7 @@ def ticket_client(session_factory, tmp_path):
     storage = TicketStorage(tmp_path / "tickets")
     app.dependency_overrides[get_db] = _get_db_override(session_factory)
     app.dependency_overrides[get_ticket_storage] = lambda: storage
-    tc = TestClient(app)
+    tc = TestClient(app, headers=SERVICE_AUTH_HEADERS)
     tc.ticket_storage = storage
     yield tc
     app.dependency_overrides.clear()

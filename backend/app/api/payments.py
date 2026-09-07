@@ -1,9 +1,11 @@
 import logging
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import require_service_api_key
 from app.database import get_db
 from app.models.order import Order
 from app.schemas.payment import (
@@ -48,14 +50,19 @@ async def create_payment(
     payload: PaymentCreateRequest,
     db: Session = Depends(get_db),
     epoint_client: EpointClient = Depends(get_epoint_client),
+    _auth: None = Depends(require_service_api_key),
+    x_idempotency_key: Annotated[str | None, Header(max_length=64)] = None,
 ) -> dict[str, object]:
+    """Create an Epoint payment for a catalogue Ticket or an Express tier.
+
+    Protected by service-to-service authentication. ``X-Idempotency-Key`` is
+    optional but recommended: Express uses its Registration id as the key so a
+    retry returns the existing order instead of creating a new Epoint session.
+    """
     service = PaymentService(db, epoint_client)
     try:
         return await service.create_payment(
-            ticket_id=payload.ticket_id,
-            quantity=payload.quantity,
-            customer_name=payload.customer_name,
-            customer_email=payload.customer_email,
+            request=payload, idempotency_key=x_idempotency_key
         )
     except InvalidQuantityError as exc:
         raise HTTPException(
@@ -137,6 +144,7 @@ async def payment_status(
     order_id: UUID,
     db: Session = Depends(get_db),
     epoint_client: EpointClient = Depends(get_epoint_client),
+    _auth: None = Depends(require_service_api_key),
 ) -> PaymentStatusResponse:
     """Return the internal payment state and reconcile it against Epoint.
 
@@ -186,6 +194,7 @@ async def payment_status(
 def issue_ticket(
     order_id: UUID,
     issuance: TicketIssuanceService = Depends(get_ticket_issuance),
+    _auth: None = Depends(require_service_api_key),
 ) -> TicketIssueResponse:
     """Issue ticket(s) for a paid order (idempotent, quantity-aware)."""
     from app.api.tickets import serialize_ticket
