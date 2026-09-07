@@ -113,6 +113,30 @@ test('check-in returns 404 when the QR token has no eligible registration', asyn
   )
 })
 
+test('check-in rejects QR tokens whose payment state invalidates the ticket', async () => {
+  for (const paymentStatus of ['pending', 'failed', 'refunded']) {
+    mockMethod(
+      prisma,
+      '$transaction',
+      async (callback: (tx: object) => unknown) =>
+        callback({
+          registration: {
+            findFirst: async () => ({ ...registration, paymentStatus }),
+          },
+        }),
+    )
+
+    await assert.rejects(
+      companyService.checkIn(company, { qrToken }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.status === 404 &&
+        error.message === 'Belə bir istifadəçi yoxdur',
+      `expected check-in to reject paymentStatus=${paymentStatus}`,
+    )
+  }
+})
+
 test('check-in returns 409 without another write when QR was already used', async () => {
   let updateCalled = false
   mockTransaction({

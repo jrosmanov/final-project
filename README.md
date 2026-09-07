@@ -370,8 +370,21 @@ Rədd edilmiş ödənişli qeydiyyat **silinmir** və dərhal `refunded` işarə
 **Refundlar MVP-də avtomatik deyil** — Epoint merchant panelindən əl ilə
 aparılır; API-dən avtomatik refund endpoint-i yoxdur.
 
+**Ticket/QR görünürlüyü:** `failed` və ya `refunded` ödənişli qeydiyyat üçün
+aktiv bilet/QR heç vaxt göstərilmir (`ticketActive = false`) və QR scanner
+(check-in) bu tokenləri qəbul etmir. `pending` ödəniş də giriş üçün hələ
+keçərli deyil.
+
+**Refunddan sonra yenidən qeydiyyat (MVP məhdudiyyəti):** `declined` +
+`refunded` qeydiyyat audit üçün qorunur və `(eventId, userId)` unikal
+məhdudiyyəti bu sətri eyni tədbir üçün yenidən qeydiyyata mane olur. Refund
+tamamlana bilməsi üçün qeydin silinməsi məqsədəuyğun deyil (audit itər), bu
+səbəbdən **MVP-də eyni tədbirə təkrar qeydiyyat dəstəklənmir** — qeydiyyat
+sistemi yenidən dizayn edilmədən bu məhdudiyyət sənədləşdirilir.
+
 **Növbəti addımlar (bu addımda yoxdur):** FastAPI → Express webhook sender,
-ölünmüş/abandoned ödənişin təmizlənməsi, ödəniş retry API.
+ölünmüş/abandoned ödənişin təmizlənməsi, ödəniş retry API, refunddan sonra
+yenidən qeydiyyat.
 
 ## Struktur
 

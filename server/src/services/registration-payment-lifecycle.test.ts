@@ -521,3 +521,35 @@ test('duplicate paid refresh (idempotent webhook re-delivery) is a no-op', async
   assert.equal(second.updated, false)
   assert.equal(updateCalls, 0)
 })
+
+// ---------------------------------------------------------------------------
+// Failed / refunded payments never present an active ticket/QR
+// ---------------------------------------------------------------------------
+
+test('failed and refunded payments never expose an active ticket/QR', () => {
+  for (const paymentStatus of ['failed', 'refunded'] as const) {
+    const ticket = toMyRegistration(
+      registrationRow({
+        registrationType: 'guest',
+        status: 'approved',
+        paymentStatus,
+        paidAmount: 49,
+      }) as never,
+    )
+    assert.equal(ticket.ticketActive, false, paymentStatus)
+    assert.equal(ticket.qrToken, '', paymentStatus)
+    assert.equal(ticket.ticketCode, '', paymentStatus)
+  }
+
+  // Sanity: the same approved row with a paid/not_required payment stays active.
+  const paid = toMyRegistration(
+    registrationRow({
+      registrationType: 'guest',
+      status: 'approved',
+      paymentStatus: 'paid',
+      paidAmount: 49,
+    }) as never,
+  )
+  assert.equal(paid.ticketActive, true)
+  assert.equal(paid.qrToken, 'qr-token')
+})

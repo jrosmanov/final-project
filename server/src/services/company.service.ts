@@ -189,11 +189,19 @@ export async function checkIn(
     })
 
     // Do not reveal whether an opaque token belongs to another organiser or
-    // to a registration that is not eligible for entry.
+    // to a registration that is not eligible for entry. A QR is only valid
+    // when the registration is approved/completed and its payment state does
+    // not invalidate the ticket (still pending, failed, or refunded).
+    const paymentBlocksEntry =
+      registration != null &&
+      (registration.paymentStatus === 'pending' ||
+        registration.paymentStatus === 'failed' ||
+        registration.paymentStatus === 'refunded')
     if (
       !registration ||
       (registration.status !== 'approved' &&
-        registration.status !== 'completed')
+        registration.status !== 'completed') ||
+      paymentBlocksEntry
     ) {
       throw notFound('Belə bir istifadəçi yoxdur')
     }
