@@ -714,6 +714,44 @@ export const openApiDocument = {
         responses: { 200: json('Ləğv edildi', ref('Ok')) },
       },
     },
+    '/api/me/registrations/{id}/payment-status': {
+      get: {
+        tags: ['Me'],
+        summary: 'Ödəniş vəziyyəti',
+        description:
+          'Mövcud istifadəçinin bir qeydiyyatının həlledici ödəniş vəziyyətini qaytarır. FastAPI-dən oxuyub sinxronlaşdırır; təkrarlanan sorğular (polling) üçün təhlükəsizdir. Başqa istifadəçinin qeydiyyatı 404 qaytarır.',
+        security: bearer,
+        parameters: [pathId],
+        responses: {
+          200: json('Ödəniş vəziyyəti', {
+            type: 'object',
+            required: ['registrationId', 'paymentStatus'],
+            properties: {
+              registrationId: { type: 'string' },
+              registrationStatus: {
+                type: 'string',
+                enum: ['pending', 'approved', 'declined', 'completed'],
+              },
+              registrationType: {
+                type: 'string',
+                enum: ['guest', 'participant'],
+              },
+              paymentStatus: {
+                type: 'string',
+                enum: ['not_required', 'pending', 'paid', 'failed', 'refunded'],
+              },
+              paidAmount: { type: 'number', minimum: 0 },
+              paymentOrderId: { type: 'string', nullable: true },
+              paidAt: { type: 'string', format: 'date-time', nullable: true },
+              updated: { type: 'boolean' },
+              notApplicable: { type: 'boolean' },
+            },
+          }),
+          404: json('Qeydiyyat tapılmadı', ref('Error')),
+          503: json('Ödəniş xidməti əlçatan deyil', ref('Error')),
+        },
+      },
+    },
     '/api/me/events': {
       get: {
         tags: ['Me'],

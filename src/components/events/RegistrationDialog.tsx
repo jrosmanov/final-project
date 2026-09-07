@@ -27,20 +27,12 @@ import type { MyEventRegistration } from '@/data/myEvents'
 import { professionalRoles } from '@/data/professionalRoles'
 import { ApiError, meApi, publicApi } from '@/services/api'
 import { useAuth } from '@/hooks/useAuth'
+import { redirectToPayment } from '@/utils/paymentResult'
 
 type RegistrationType = 'guest' | 'participant'
 type RegistrationStep =
   'tickets' | 'choice' | 'details' | 'payment' | 'confirmation'
-type PaymentToken = 'demo_payment_approved' | 'demo_payment_declined'
-type EditableRegistrationField =
-  | 'email'
-  | 'techRole'
-  | 'bio'
-  | 'social'
-  | 'cardHolder'
-  | 'cardNumber'
-  | 'expiry'
-  | 'cvc'
+type EditableRegistrationField = 'email' | 'techRole' | 'bio' | 'social'
 
 interface RegistrationState {
   step: RegistrationStep
@@ -50,10 +42,6 @@ interface RegistrationState {
   techRole: string
   bio: string
   social: string
-  cardHolder: string
-  cardNumber: string
-  expiry: string
-  cvc: string
 }
 
 type RegistrationAction =
@@ -78,10 +66,6 @@ const initialState: RegistrationState = {
   techRole: '',
   bio: '',
   social: '',
-  cardHolder: '',
-  cardNumber: '',
-  expiry: '',
-  cvc: '',
 }
 
 function registrationReducer(
@@ -104,14 +88,7 @@ function registrationReducer(
     case 'continueDetails':
       return { ...state, step: action.paid ? 'payment' : 'confirmation' }
     case 'confirmPayment':
-      return {
-        ...state,
-        step: 'confirmation',
-        cardHolder: '',
-        cardNumber: '',
-        expiry: '',
-        cvc: '',
-      }
+      return { ...state, step: 'confirmation' }
     case 'back':
       return {
         ...state,
@@ -209,10 +186,7 @@ export function RegistrationDialog({
     }
   }
 
-  async function completeRegistration(
-    type: RegistrationType,
-    paymentToken?: PaymentToken,
-  ) {
+  async function completeRegistration(type: RegistrationType) {
     if (submitting || !selectedTicket || selectedTicket.soldOut) return
 
     setSubmitting(true)
@@ -231,9 +205,22 @@ export function RegistrationDialog({
         registrationType: type,
         email: state.email.trim(),
         jobRole: type === 'participant' ? state.techRole : undefined,
-        paymentToken,
       })
       if (type === 'participant') await refresh()
+
+      if (isPaid) {
+        // Paid tickets redirect to the exact Epoint URL the backend provided.
+        // The URL is never inspected to decide payment status.
+        if (!created.paymentUrl) {
+          setSubmitError(
+            'Ödəniş sessiyası yaradıla bilmədi. Bir az sonra yenidən cəhd edin.',
+          )
+          return
+        }
+        redirectToPayment(created.paymentUrl)
+        return
+      }
+
       setRegistration(created)
       dispatch({ type: 'confirmPayment' })
       void loadTicketTypes()
@@ -277,7 +264,7 @@ export function RegistrationDialog({
                 {isPaid ? (
                   <span className="border-cyan/45 bg-cyan/12 text-deep portal-success-text inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold">
                     <CreditCard size={15} weight="fill" />
-                    Təhlükəsiz demo ödəniş
+                    Epoint ilə ödəniş
                   </span>
                 ) : null}
               </div>
@@ -347,14 +334,10 @@ export function RegistrationDialog({
                   <PaymentStep
                     event={event}
                     ticket={selectedTicket!}
-                    state={state}
-                    onFieldChange={(field, value) =>
-                      dispatch({ type: 'setField', field, value })
-                    }
                     onBack={() => dispatch({ type: 'back' })}
-                    onConfirm={(paymentToken) => {
+                    onConfirm={() => {
                       if (state.type) {
-                        void completeRegistration(state.type, paymentToken)
+                        void completeRegistration(state.type)
                       }
                     }}
                   />
@@ -760,93 +743,28 @@ function RegistrationDetails({
 interface PaymentStepProps {
   event: EventRecord
   ticket: EventTicketType
-  state: RegistrationState
-  onFieldChange: (field: EditableRegistrationField, value: string) => void
   onBack: () => void
-  onConfirm: (paymentToken: PaymentToken) => void
-}
-
-function isValidCardNumber(value: string) {
-  const digits = value.replace(/\D/g, '')
-  if (digits.length !== 16) return false
-
-  let sum = 0
-  let shouldDouble = false
-  for (let index = digits.length - 1; index >= 0; index -= 1) {
-    let digit = Number(digits[index])
-    if (shouldDouble) {
-      digit *= 2
-      if (digit > 9) digit -= 9
-    }
-    sum += digit
-    shouldDouble = !shouldDouble
-  }
-  return sum % 10 === 0
-}
-
-function isValidExpiry(value: string) {
-  const match = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(value)
-  if (!match) return false
-
-  const expiryMonth = Number(match[1])
-  const expiryYear = 2000 + Number(match[2])
-  const now = new Date()
-  const currentMonth = now.getMonth() + 1
-  const currentYear = now.getFullYear()
-  return (
-    expiryYear > currentYear ||
-    (expiryYear === currentYear && expiryMonth >= currentMonth)
-  )
-}
-
-function formatCardNumber(value: string) {
-  return value
-    .replace(/\D/g, '')
-    .slice(0, 16)
-    .replace(/(.{4})/g, '$1 ')
-    .trim()
+  onConfirm: () => void
 }
 
 function PaymentStep({
   event,
   ticket,
-  state,
-  onFieldChange,
   onBack,
   onConfirm,
 }: PaymentStepProps) {
-  const cardDigits = state.cardNumber.replace(/\D/g, '')
-  const isValid =
-    state.cardHolder.trim().length >= 3 &&
-    isValidCardNumber(cardDigits) &&
-    isValidExpiry(state.expiry) &&
-    /^\d{3,4}$/.test(state.cvc)
-
-  function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault()
-    if (!isValid) return
-    onConfirm(
-      cardDigits === '4000000000000002'
-        ? 'demo_payment_declined'
-        : 'demo_payment_approved',
-    )
-  }
-
   return (
-    <form onSubmit={handleSubmit}>
+    <div>
       <div className="flex items-start gap-4">
         <span className="bg-accent/12 text-brand portal-accent-text grid size-11 shrink-0 place-items-center rounded-2xl">
           <CreditCard size={24} weight="duotone" />
         </span>
         <div>
-          <h2 className="text-ink text-lg font-semibold">Ödəniş simulyatoru</h2>
+          <h2 className="text-ink text-lg font-semibold">Epoint ödənişi</h2>
           <p className="text-muted mt-1 text-sm leading-6">
-            Demo checkout heç bir real ödəniş emal etmir. Aşağıdakı test
-            kartlarından istifadə edin.
-          </p>
-          <p className="text-muted mt-2 text-[11px] leading-5">
-            Uğurlu test: <code>4242 4242 4242 4242</code> · İmtina testi:{' '}
-            <code>4000 0000 0000 0002</code>
+            Ödəniş üçün Epoint-in təhlükəsiz ödəniş səhifəsinə
+            yönləndiriləcəksiniz. Kart məlumatlarınız bu səhifədə daxil
+            olunmur.
           </p>
         </div>
       </div>
@@ -862,98 +780,23 @@ function PaymentStep({
         </p>
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <label className="sm:col-span-2">
-          <span className="text-ink mb-2 block text-sm font-semibold">
-            Kart sahibinin adı
-          </span>
-          <input
-            value={state.cardHolder}
-            onChange={(event) =>
-              onFieldChange('cardHolder', event.target.value)
-            }
-            required
-            autoComplete="cc-name"
-            placeholder="AD SOYAD"
-            className="portal-input uppercase"
-          />
-        </label>
-        <label className="sm:col-span-2">
-          <span className="text-ink mb-2 block text-sm font-semibold">
-            Kart nömrəsi
-          </span>
-          <input
-            value={formatCardNumber(state.cardNumber)}
-            onChange={(event) =>
-              onFieldChange(
-                'cardNumber',
-                event.target.value.replace(/\D/g, '').slice(0, 16),
-              )
-            }
-            required
-            inputMode="numeric"
-            autoComplete="cc-number"
-            placeholder="4242 4242 4242 4242"
-            className="portal-input"
-          />
-        </label>
-        <label>
-          <span className="text-ink mb-2 block text-sm font-semibold">
-            Son istifadə tarixi
-          </span>
-          <input
-            value={state.expiry}
-            onChange={(event) =>
-              onFieldChange(
-                'expiry',
-                event.target.value
-                  .replace(/\D/g, '')
-                  .slice(0, 4)
-                  .replace(/^(\d{2})(\d)/, '$1/$2'),
-              )
-            }
-            required
-            inputMode="numeric"
-            autoComplete="cc-exp"
-            placeholder="09/29"
-            className="portal-input"
-          />
-        </label>
-        <label>
-          <span className="text-ink mb-2 block text-sm font-semibold">CVC</span>
-          <input
-            value={state.cvc}
-            onChange={(event) =>
-              onFieldChange(
-                'cvc',
-                event.target.value.replace(/\D/g, '').slice(0, 4),
-              )
-            }
-            required
-            inputMode="numeric"
-            autoComplete="cc-csc"
-            placeholder="123"
-            className="portal-input"
-          />
-        </label>
-      </div>
-
-      <p className="text-muted mt-4 flex items-center gap-2 text-[11px] leading-5">
+      <p className="text-muted mt-5 flex items-center gap-2 text-[11px] leading-5">
         <LockKey size={16} weight="fill" />
-        Demo məlumatları saxlanmır və heç bir ödəniş provayderinə göndərilmir.
+        Ödənişdən sonra qeydiyyat vəziyyəti təsdiqlənəcək. Ödəniş təsdiqi server
+        tərəfində yoxlanılır.
       </p>
 
       <DialogActions onBack={onBack}>
         <button
-          type="submit"
-          disabled={!isValid}
-          className="from-deep to-accent flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(122,58,208,0.22)] transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+          type="button"
+          onClick={onConfirm}
+          className="from-deep to-accent flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(122,58,208,0.22)] transition-transform hover:-translate-y-0.5 active:translate-y-0"
         >
-          ₼{ticket.price} ödə və qeydiyyatı tamamla
+          Ödənişə keç
           <ArrowRight size={18} weight="bold" />
         </button>
       </DialogActions>
-    </form>
+    </div>
   )
 }
 

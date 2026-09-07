@@ -23,6 +23,11 @@ meRouter.delete(
   asyncHandler(meController.cancelRegistration),
 )
 
+meRouter.get(
+  '/registrations/:id/payment-status',
+  asyncHandler(meController.getRegistrationPaymentStatus),
+)
+
 meRouter.get('/events', asyncHandler(meController.listEvents))
 meRouter.get('/approved-events', asyncHandler(meController.listApprovedEvents))
 

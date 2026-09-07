@@ -47,6 +47,12 @@ export async function cancelRegistration(req: Request, res: Response) {
   )
 }
 
+export async function getRegistrationPaymentStatus(req: Request, res: Response) {
+  res.json(
+    await registrationService.getPaymentStatus(userId(req), req.params.id),
+  )
+}
+
 export async function listNotifications(req: Request, res: Response) {
   res.json(await notificationService.listNotifications(userId(req)))
 }

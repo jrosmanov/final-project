@@ -281,10 +281,53 @@ validasiyası) → PaymentWebhookService → PaymentStatusService.applyPaymentSt
 işlədir, ona görə stale/ardıcıllıq pozulmuş hadisələr (məs. `paid`-dan sonra
 `FAILED`) heç vaxt qiyməti endirə bilməz.
 
-**Növbəti addımlar (bu addımda yoxdur):** frontend ödəniş polling-i, nəticə
-səhifəsi, Epoint redirect UI, FastAPI webhook sender, refund məntiqi,
-ölünmüş/abandoned ödənişin təmizlənməsi, ödənişli iştirakçı təsdiqi və
-legv-i əlavə etmə.
+### Frontend Epoint axını və nəticə səhifəsi
+
+Frontend yalnız Express ilə əlaqə saxlayır — FastAPI-yə **birbaşa** giriş yoxdur:
+
+```text
+Frontend ──► POST /api/me/registrations ──► Express ──► FastAPI ──► Epoint
+Frontend ◄── paymentUrl ◄────────────────── Express
+Frontend ──► GET /api/me/registrations/:id/payment-status (polling) ──► Express
+```
+
+**Ödənişli qeydiyyat:** istifadəçi qeydiyyatı tamamlayanda cavabdakı
+`paymentUrl` dəyərinə `window.location.assign` ilə yönləndirilir (URL backend
+tərəfindən verilir, heç vaxt ön yüzdə qurulmur). `paymentUrl` yoxdursa bu
+xəta kimi göstərilir — uğur kimi qəbul edilmir. **Pulsuz qeydiyyat** heç bir
+yönləndirmə etmir və əvvəlki kimi təsdiq ekranına davam edir.
+
+**Nəticə səhifəsi** `GET /payment-result` (və legacy uyğunluq üçün
+`/dashboard/payment/result`): `order_id` (və ya `order`) parametri yalnız
+qeydiyyatı **tapmaq** üçün istifadə olunur. URL-dəki `status` parametri heç
+vaxt etibarlı hesab **olunmur** — həlledici vəziyyət həmişə backend-dən oxunur.
+
+**Polling:** səhifə Express `payment-status` endpoint-inə ~2 saniyəlik interval
+ilə sorğu edir; maksimum ~60 saniyə. `paid` / `failed` / `refunded` terminal
+vəziyyətlərində polling **dərhal** dayanır. `pending` zamanı davam edir; ~60
+saniyə sonra hələ də `pending`-dədirsə "Payment status is still being
+confirmed. You can check your registration later." mesajı göstərilir — `failed`
+kimi **göstərilmir**. Polling zamanı timeout/şəbəkə xətası da `failed` hesab
+edilmir.
+
+**Nəticə ekranları:** qonaq ödənişli → uğur + QR/bilet; iştirakçı ödənişli →
+"Payment succeeded, but the registration still needs organizer approval."
+(QR təsdiqdən əvvəl göstərilmir); `failed` → uğursuzluq; `refunded` →
+geriyə qaytarılmış; `not_required` → "Bu qeydiyyat üçün ödəniş tələb
+olunmur." (pulsuz qeydiyyatlar üçün).
+
+**`GET /api/me/registrations/:id/payment-status`** — mövcud istifadəçinin
+qeydiyyatının həlledici ödəniş vəziyyətini qaytarır. `PaymentStatusService`
+vasitəsilə FastAPI-dən oxuyub sinxronlaşdırır; `registrationId`,
+`registrationStatus`, `registrationType`, `paymentStatus`, `paidAmount`,
+`paymentOrderId`, `paidAt`, `updated`, `notApplicable` qaytarır. Qeydiyyat
+mövcud istifadəçiyə aid deyilsə və ya tapılmırsa → `404`; ödəniş xidməti
+əlçatmazdırsa → retryable `503` (`paid`/`failed` heç vaxt yanlış təyin
+edilmir). Polling üçün təhlükəsizdir.
+
+**Növbəti addımlar (bu addımda yoxdur):** FastAPI → Express webhook sender,
+refund məntiqi, ölünmüş/abandoned ödənişin təmizlənməsi, ödənişli iştirakçı
+təsdiqinin/legv-in dəyişdirilməsi.
 
 ## Struktur
 

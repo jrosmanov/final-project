@@ -206,8 +206,10 @@ export const openApiDocument = {
           ticketPrice: { type: 'number', minimum: 0 },
           paymentStatus: {
             type: 'string',
-            enum: ['not_required', 'paid'],
+            enum: ['not_required', 'pending', 'paid', 'failed', 'refunded'],
           },
+          paymentOrderId: { type: 'string', nullable: true },
+          paymentUrl: { type: 'string', nullable: true },
           checkedIn: { type: 'boolean' },
           email: { type: 'string', format: 'email' },
         },
@@ -678,7 +680,7 @@ export const openApiDocument = {
         tags: ['Me'],
         summary: 'Tədbirə qeydiyyat',
         description:
-          'Server bilet növünün tədbirə aidliyini, aktivliyini, tutumunu və real qiymətini yoxlayır. Ödənişli biletlər demo ödəniş tokeni tələb edir; xam kart məlumatları API-yə göndərilmir.',
+          'Server bilet növünün tədbirə aidliyini, aktivliyini, tutumunu və real qiymətini yoxlayır. Pulsuz biletlər birbaşa təsdiqlənir; ödənişli biletlər üçün FastAPI vasitəsilə real Epoint ödəniş sessiyası yaradılır və cavabda `paymentUrl` qaytarılır. Ödəniş hələ təsdiqlənməyib — `paymentStatus = pending`. Xam kart məlumatları API-yə göndərilmir.',
         security: bearer,
         requestBody: body({
           type: 'object',
@@ -693,16 +695,13 @@ export const openApiDocument = {
             email: { type: 'string', format: 'email', maxLength: 191 },
             company: { type: 'string' },
             jobRole: { type: 'string' },
-            paymentToken: {
-              type: 'string',
-              enum: ['demo_payment_approved', 'demo_payment_declined'],
-            },
           },
         }),
         responses: {
           201: json('Qeydiyyat yaradıldı', ref('MyRegistration')),
           400: json('Yer qalmayıb', ref('Error')),
           409: json('Artıq qeydiyyatdan keçmisiniz', ref('Error')),
+          503: json('Ödəniş xidməti əlçatan deyil', ref('Error')),
         },
       },
     },

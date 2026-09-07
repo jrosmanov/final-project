@@ -18,7 +18,14 @@ export interface MyEventRegistration {
   ticketTypeId?: string | null
   ticketTypeName?: string
   ticketPrice?: number
-  paymentStatus?: 'not_required' | 'paid'
+  paymentStatus?:
+    | 'not_required'
+    | 'pending'
+    | 'paid'
+    | 'failed'
+    | 'refunded'
+  paymentOrderId?: string | null
+  paymentUrl?: string | null
   checkedIn?: boolean
   email?: string
 }

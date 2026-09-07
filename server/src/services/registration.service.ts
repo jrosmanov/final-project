@@ -11,6 +11,10 @@ import {
   PaymentServiceUnavailableError,
   paymentServiceClient,
 } from './payment-client.service'
+import {
+  paymentStatusService,
+  type PaymentStatusResult,
+} from './payment-status.service'
 import type {
   CreateRegistrationInput,
   ProfileUpdateInput,
@@ -89,6 +93,10 @@ export async function listMyApprovedEvents(userId: string) {
 /** Platform currency. FastAPI is the authority for the final paid amount. */
 const PAYMENT_CURRENCY = 'AZN'
 const PAYMENT_QUANTITY = 1
+
+/** Client-safe message when the FastAPI payment service is unreachable. */
+const PAYMENT_SERVICE_UNAVAILABLE_MESSAGE =
+  'Ödəniş xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin.'
 
 /**
  * Creates a registration and, for paid tiers, a real FastAPI/Epoint payment
@@ -246,10 +254,7 @@ export async function createRegistration(
         // Never claim an Epoint payment "failed" when the problem was
         // FastAPI/network/timeout. This is a server-side, retryable error.
         console.error(error)
-        throw new HttpError(
-          503,
-          'Ödəniş xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin.',
-        )
+        throw new HttpError(503, PAYMENT_SERVICE_UNAVAILABLE_MESSAGE)
       }
       throw error
     }
@@ -278,6 +283,51 @@ async function removePendingRegistration(
     })
   } catch (error) {
     console.error('Failed to clean up pending registration', error)
+  }
+}
+
+/**
+ * Returns the authoritative payment state for one of the current user's
+ * registrations, refreshing it from FastAPI first.
+ *
+ * The registration must belong to `userId`; any other registration is treated
+ * as not found (existing authorization convention). Payment-service failures
+ * are surfaced as a generic retryable 503 — never as an Epoint failure and
+ * never with internal details.
+ */
+export async function getPaymentStatus(userId: string, registrationId: string) {
+  const registration = await prisma.registration.findFirst({
+    where: { id: registrationId, userId },
+    select: {
+      id: true,
+      status: true,
+      registrationType: true,
+      paymentOrderId: true,
+    },
+  })
+  if (!registration) throw notFound('Qeydiyyat tapılmadı.')
+
+  let latest: PaymentStatusResult
+  try {
+    latest = await paymentStatusService.refreshPaymentStatus(registrationId)
+  } catch (error) {
+    if (error instanceof PaymentServiceError) {
+      console.error(error)
+      throw new HttpError(503, PAYMENT_SERVICE_UNAVAILABLE_MESSAGE)
+    }
+    throw error
+  }
+
+  return {
+    registrationId: latest.registrationId,
+    registrationStatus: registration.status,
+    registrationType: registration.registrationType,
+    paymentStatus: latest.paymentStatus,
+    paidAmount: latest.paidAmount,
+    paymentOrderId: registration.paymentOrderId,
+    paidAt: latest.paidAt,
+    updated: latest.updated,
+    notApplicable: latest.notApplicable ?? false,
   }
 }
 

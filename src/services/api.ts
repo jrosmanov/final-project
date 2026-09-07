@@ -419,6 +419,26 @@ export const publicApi = {
 // Participant portal
 // ---------------------------------------------------------------------------
 
+export type PaymentStatusValue =
+  | 'not_required'
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'refunded'
+
+/** Response of GET /api/me/registrations/:id/payment-status. */
+export interface PaymentStatusInfo {
+  registrationId: string
+  registrationStatus: 'pending' | 'approved' | 'declined' | 'completed'
+  registrationType: 'guest' | 'participant'
+  paymentStatus: PaymentStatusValue
+  paidAmount: number
+  paymentOrderId: string | null
+  paidAt: string | null
+  updated: boolean
+  notApplicable: boolean
+}
+
 export const meApi = {
   profile: (signal?: AbortSignal) =>
     request<PublicUserProfile>('/me/profile', { signal }),
@@ -470,7 +490,6 @@ export const meApi = {
     email: string
     company?: string
     jobRole?: string
-    paymentToken?: 'demo_payment_approved' | 'demo_payment_declined'
   }) =>
     request<MyEventRegistration>('/me/registrations', {
       method: 'POST',
@@ -478,6 +497,11 @@ export const meApi = {
     }),
   cancelRegistration: (id: string) =>
     request<{ ok: true }>(`/me/registrations/${id}`, { method: 'DELETE' }),
+  paymentStatus: (id: string, signal?: AbortSignal) =>
+    request<PaymentStatusInfo>(
+      `/me/registrations/${encodeURIComponent(id)}/payment-status`,
+      { signal },
+    ),
   notifications: (signal?: AbortSignal) =>
     request<PortalNotification[]>('/me/notifications', { signal }),
   markAllRead: () =>

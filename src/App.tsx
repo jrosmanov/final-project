@@ -61,6 +61,11 @@ const SuperAdminPage = lazy(() =>
     default: module.SuperAdminPage,
   })),
 )
+const PaymentResultPage = lazy(() =>
+  import('@/pages/PaymentResultPage').then((module) => ({
+    default: module.PaymentResultPage,
+  })),
+)
 function RouteFallback() {
   return (
     <main
@@ -95,6 +100,18 @@ export default function App() {
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/company/login" element={<CompanyLoginPage />} />
+                  {/* Epoint payment result. The order_id from the URL only
+                      locates the registration; the payment state is polled
+                      from the backend. `/dashboard/payment/result` stays
+                      compatible with legacy FastAPI redirect URLs. */}
+                  <Route
+                    path="/payment-result"
+                    element={<PaymentResultPage />}
+                  />
+                  <Route
+                    path="/dashboard/payment/result"
+                    element={<PaymentResultPage />}
+                  />
                   <Route
                     path="/:slug/dashboard/*"
                     element={
