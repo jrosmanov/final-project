@@ -102,13 +102,12 @@ Qalan dəyişənlər avtomatik doldurulur:
 `temas-api` build əmri:
 
 ```
-npm install && npm run build && npx prisma db push --accept-data-loss && npm run seed:prod
+npm install --include=dev && npm run build && npm run db:migrate
 ```
 
-Yəni hər deploy-da sxem bazaya tətbiq olunur, super admin yenilənir və demo
-məlumatları təzələnir. Seed skripti real istifadəçi məlumatlarını silmir; yalnız
-`demo-` prefiksli öz qeydlərini yenidən qurur (`RESET_DATA=true` isə bütün
-qeyri-super-admin məlumatlarını silir).
+Yəni hər deploy-da Prisma migration-ları mövcud məlumatları silmədən bazaya
+tətbiq olunur. Production deploy zamanı seed avtomatik işləmir; demo məlumatları
+yalnız ayrıca `npm run seed:prod` əmri verildikdə yenilənir.
 
 ### 3.3 Deploy-dan sonra
 

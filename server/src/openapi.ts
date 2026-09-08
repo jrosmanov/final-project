@@ -93,6 +93,7 @@ export const openApiDocument = {
         required: [
           'nameSurname',
           'username',
+          'email',
           'password',
           'age',
           'role',
@@ -105,6 +106,7 @@ export const openApiDocument = {
             type: 'string',
             pattern: '^[a-zA-Z0-9._]{3,24}$',
           },
+          email: { type: 'string', format: 'email', maxLength: 191 },
           password: {
             type: 'string',
             minLength: 8,
@@ -274,6 +276,22 @@ export const openApiDocument = {
           events: { type: 'array', items: { type: 'object' } },
           activeStand: { type: 'object', nullable: true },
         },
+      },
+      AuthenticatedUserProfile: {
+        allOf: [
+          { $ref: '#/components/schemas/UserProfile' },
+          {
+            type: 'object',
+            required: ['email'],
+            properties: {
+              email: {
+                type: 'string',
+                format: 'email',
+                description: 'Authenticated user account email',
+              },
+            },
+          },
+        ],
       },
       ManagedCompany: {
         type: 'object',
@@ -657,14 +675,18 @@ export const openApiDocument = {
         tags: ['Me'],
         summary: 'Öz profilim',
         security: bearer,
-        responses: { 200: json('Profil', ref('UserProfile')) },
+        responses: {
+          200: json('Profil', ref('AuthenticatedUserProfile')),
+        },
       },
       put: {
         tags: ['Me'],
         summary: 'Profili yenilə',
         security: bearer,
         requestBody: body(ref('UserProfile')),
-        responses: { 200: json('Yeniləndi', ref('UserProfile')) },
+        responses: {
+          200: json('Yeniləndi', ref('AuthenticatedUserProfile')),
+        },
       },
     },
     '/api/me/registrations': {

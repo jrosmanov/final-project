@@ -8,6 +8,7 @@ import { toTicketHolder, toTicketTier } from '../dto/ticket.dto'
 import { conflict, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 import { eventInclude } from './catalog.service'
+import * as ticketEmailService from './ticket-email.service'
 import type { CompanyProfileInput } from '../validators/company.schema'
 import type { ReviewApplicationInput } from '../validators/registration.schema'
 import type { CheckInInput } from '../validators/company.schema'
@@ -95,15 +96,33 @@ export async function reviewApplication(
 ) {
   const registration = await prisma.registration.findFirst({
     where: { id, event: { companyId: company.id } },
-    include: { event: true, user: true },
+    include: { event: true, user: true, ticketTier: true },
   })
   if (!registration) throw notFound('Müraciət tapılmadı.')
 
+  // Replaying an approval is normally a no-op, but an earlier delivery may
+  // have been skipped or failed. Retry only while no successful receipt is
+  // stored; Resend's stable idempotency key protects the provider call too.
+  if (registration.status === input.status) {
+    if (input.status === 'approved' && !registration.approvedEmailSentAt) {
+      await ticketEmailService.sendTicketApprovedEmail(registration)
+    }
+    return toApplication(registration)
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
-    const reviewed = await tx.registration.update({
-      where: { id: registration.id },
+    // The old-status predicate prevents simultaneous approval calls from both
+    // winning after they read the same pending row.
+    const transition = await tx.registration.updateMany({
+      where: { id: registration.id, status: registration.status },
       data: { status: input.status },
-      include: { event: true, user: true },
+    })
+
+    if (transition.count !== 1) return null
+
+    const reviewed = await tx.registration.findUniqueOrThrow({
+      where: { id: registration.id },
+      include: { event: true, user: true, ticketTier: true },
     })
 
     if (input.status === 'declined') {
@@ -160,6 +179,20 @@ export async function reviewApplication(
 
     return reviewed
   })
+
+  if (!updated) {
+    const current = await prisma.registration.findUniqueOrThrow({
+      where: { id: registration.id },
+      include: { event: true, user: true, ticketTier: true },
+    })
+    return toApplication(current)
+  }
+
+  // The status change and notification have committed before PDF generation
+  // and Resend are invoked, so email failure cannot corrupt ticket state.
+  if (input.status === 'approved' && !registration.approvedEmailSentAt) {
+    await ticketEmailService.sendTicketApprovedEmail(updated)
+  }
 
   return toApplication(updated)
 }

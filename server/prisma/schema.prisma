@@ -30,6 +30,7 @@ model User {
   id           String     @id @default(cuid())
   name         String
   username     String     @unique
+  email        String?    @db.VarChar(191)
   passwordHash String
   age          Int
   role         String // Developer | PM | Designer
@@ -223,19 +224,23 @@ model Registration {
   ticketTierId String?
   ticketTier   TicketTier? @relation(fields: [ticketTierId], references: [id], onDelete: SetNull)
 
-  registrationType RegistrationType   @default(guest)
-  status           RegistrationStatus @default(pending)
-  paymentStatus    PaymentStatus      @default(not_required)
-  paidAmount       Float              @default(0)
-  ticketCode       String             @unique
-  qrToken          String             @unique @db.VarChar(64)
-  email            String?
-  companyName      String             @default("")
-  jobRole          String             @default("")
-  checkedIn        Boolean            @default(false)
-  checkedInAt      DateTime?
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  registrationType    RegistrationType   @default(guest)
+  status              RegistrationStatus @default(pending)
+  paymentStatus       PaymentStatus      @default(not_required)
+  paidAmount          Float              @default(0)
+  ticketCode          String             @unique
+  qrToken             String             @unique @db.VarChar(64)
+  email               String?
+  companyName         String             @default("")
+  jobRole             String             @default("")
+  checkedIn           Boolean            @default(false)
+  checkedInAt         DateTime?
+  createdEmailSentAt  DateTime?
+  approvedEmailSentAt DateTime?
+  createdEmailId      String?            @db.VarChar(191)
+  approvedEmailId     String?            @db.VarChar(191)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
   @@unique([eventId, userId])
 }

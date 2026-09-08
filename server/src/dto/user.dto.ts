@@ -34,6 +34,8 @@ export type UserWithRelations = PublicUserFields & {
   registrations?: PublicRegistrationFields[]
 }
 
+type AuthenticatedUserFields = UserWithRelations & Pick<User, 'email'>
+
 /** PublicUserProfile shape. */
 export function toPublicUser(user: UserWithRelations) {
   const approvedParticipant = (user.registrations ?? []).some(
@@ -84,6 +86,14 @@ export function toPublicUser(user: UserWithRelations) {
           focus: user.personalStand.category,
         }
       : null,
+  }
+}
+
+/** Private account/session shape. Email is intentionally excluded publicly. */
+export function toAuthenticatedUser(user: AuthenticatedUserFields) {
+  return {
+    ...toPublicUser(user),
+    email: user.email ?? '',
   }
 }
 

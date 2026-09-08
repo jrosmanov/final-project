@@ -17,6 +17,14 @@ test('event registration normalizes and accepts a valid email', () => {
 
 test('event registration rejects missing and malformed email values', () => {
   assert.equal(
+    createRegistrationSchema.safeParse({
+      eventId: baseRegistration.eventId,
+      ticketTypeId: baseRegistration.ticketTypeId,
+      registrationType: baseRegistration.registrationType,
+    }).success,
+    false,
+  )
+  assert.equal(
     createRegistrationSchema.safeParse({ ...baseRegistration, email: '' })
       .success,
     false,
@@ -61,6 +69,7 @@ test('account registration rejects an arbitrary professional role', () => {
   const account = {
     nameSurname: 'Test User',
     username: 'test.user',
+    email: 'test.user@example.com',
     password: 'password1',
     age: 25,
     role: 'Arbitrary role',
@@ -73,4 +82,28 @@ test('account registration rejects an arbitrary professional role', () => {
     registerSchema.safeParse({ ...account, role: 'Data Engineer' }).success,
     true,
   )
+})
+
+test('account registration requires and normalizes a valid email', () => {
+  const account = {
+    nameSurname: 'Test User',
+    username: 'test.user',
+    password: 'password1',
+    age: 25,
+    role: 'Data Engineer',
+    bio: 'A sufficiently detailed professional biography.',
+    linkedin: 'https://linkedin.com/in/test-user',
+  }
+
+  assert.equal(registerSchema.safeParse(account).success, false)
+  assert.equal(
+    registerSchema.safeParse({ ...account, email: 'not-an-email' }).success,
+    false,
+  )
+
+  const result = registerSchema.parse({
+    ...account,
+    email: ' Test.User@Example.COM ',
+  })
+  assert.equal(result.email, 'test.user@example.com')
 })

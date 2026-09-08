@@ -43,6 +43,15 @@ export const env = {
     name: process.env.SUPER_ADMIN_NAME ?? 'Super Admin',
     email: process.env.SUPER_ADMIN_EMAIL ?? null,
   },
+  resend: {
+    apiKey: process.env.RESEND_API_KEY?.trim() || null,
+    fromEmail: process.env.RESEND_FROM_EMAIL?.trim() || null,
+    // Gmail cannot be used as the Resend From domain. Keeping it as Reply-To
+    // preserves the requested contact address while From uses a verified domain.
+    replyToEmail:
+      process.env.RESEND_REPLY_TO_EMAIL?.trim() ||
+      'novruzzadetunar44@gmail.com',
+  },
 }
 
 export const isProduction = env.nodeEnv === 'production'

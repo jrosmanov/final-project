@@ -8,9 +8,9 @@ import {
 } from '../middlewares/auth.middleware'
 import { toCompanyProfile } from '../dto/company.dto'
 import { toPersonalStand } from '../dto/stand.dto'
-import { toPublicUser } from '../dto/user.dto'
 import { prisma } from '../lib/prisma'
 import { conflict, unauthorized } from '../lib/http-error'
+import { mapAuthenticatedUser } from './authenticated-user.service'
 import type {
   ChangePasswordInput,
   LoginInput,
@@ -40,6 +40,7 @@ export async function registerUser(input: RegisterInput) {
     data: {
       name: input.nameSurname,
       username,
+      email: input.email,
       passwordHash: await hashPassword(input.password),
       age: input.age,
       role: input.role,
@@ -50,14 +51,14 @@ export async function registerUser(input: RegisterInput) {
       github: input.github,
       instagram: input.instagram,
       facebook: input.facebook,
-      personalStand: { create: { email: `${username}@temas.az` } },
+      personalStand: { create: { email: input.email } },
     },
     include: userInclude,
   })
 
   return {
     ...createSession({ sub: user.id, type: 'user' }),
-    account: { type: 'user', ...toPublicUser(user) },
+    account: { type: 'user', ...(await mapAuthenticatedUser(user)) },
   }
 }
 
@@ -73,7 +74,7 @@ export async function loginUser(input: LoginInput) {
 
   return {
     ...createSession({ sub: user.id, type: 'user' }),
-    account: { type: 'user', ...toPublicUser(user) },
+    account: { type: 'user', ...(await mapAuthenticatedUser(user)) },
   }
 }
 
@@ -190,7 +191,7 @@ export async function describeAccount(type: AccountType, id: string) {
     })
     return {
       type,
-      ...toPublicUser(user),
+      ...(await mapAuthenticatedUser(user)),
       personalStand: toPersonalStand(user.personalStand ?? null),
     }
   }

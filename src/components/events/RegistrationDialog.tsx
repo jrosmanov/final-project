@@ -65,6 +65,7 @@ type RegistrationAction =
       field: EditableRegistrationField
       value: string
     }
+  | { type: 'prefillEmail'; value: string }
   | { type: 'continueDetails'; paid: boolean }
   | { type: 'confirmPayment' }
   | { type: 'back' }
@@ -101,6 +102,8 @@ function registrationReducer(
       }
     case 'setField':
       return { ...state, [action.field]: action.value }
+    case 'prefillEmail':
+      return state.email.trim() ? state : { ...state, email: action.value }
     case 'continueDetails':
       return { ...state, step: action.paid ? 'payment' : 'confirmation' }
     case 'confirmPayment':
@@ -141,7 +144,7 @@ export function RegistrationDialog({
   onRegistrationComplete,
 }: RegistrationDialogProps) {
   const [state, dispatch] = useReducer(registrationReducer, initialState)
-  const { refresh } = useAuth()
+  const { account, refresh } = useAuth()
   const [registration, setRegistration] = useState<MyEventRegistration | null>(
     null,
   )
@@ -152,6 +155,7 @@ export function RegistrationDialog({
   const [ticketsError, setTicketsError] = useState('')
   const reduceMotion = useReducedMotion()
   const eventIdentifier = event.eventId ?? event.id
+  const accountEmail = account?.type === 'user' ? account.email : ''
   const selectedTicket = ticketTypes.find(
     (ticket) => ticket.id === state.selectedTicketId,
   )
@@ -193,9 +197,24 @@ export function RegistrationDialog({
       setTicketTypes([])
       setSubmitError('')
       void loadTicketTypes(controller.signal)
+      if (accountEmail) {
+        dispatch({ type: 'prefillEmail', value: accountEmail })
+      }
+      void meApi
+        .registrations(controller.signal)
+        .then((registrations) => {
+          if (controller.signal.aborted) return
+          const existingEmail = registrations.find((item) =>
+            item.email.trim(),
+          )?.email
+          if (existingEmail) {
+            dispatch({ type: 'prefillEmail', value: existingEmail })
+          }
+        })
+        .catch(() => undefined)
     })
     return () => controller.abort()
-  }, [eventIdentifier, loadTicketTypes, open])
+  }, [accountEmail, eventIdentifier, loadTicketTypes, open])
 
   function handleOpenChange(nextOpen: boolean) {
     onOpenChange(nextOpen)
@@ -644,6 +663,7 @@ function RegistrationDetails({
           E-poçt
         </span>
         <input
+          name="email"
           type="email"
           value={state.email}
           onChange={(event) => onFieldChange('email', event.target.value)}

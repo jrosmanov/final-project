@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import type { Company } from '@prisma/client'
+import { env } from '../config/env'
 import { toMyRegistration } from '../dto/registration.dto'
 import { prisma } from '../lib/prisma'
 import * as companyService from './company.service'
@@ -31,6 +32,7 @@ const company = {
 const user = {
   id: 'user-a',
   name: 'Real User',
+  email: 'real.user@example.com',
   company: 'User Company',
   role: 'Founder',
 }
@@ -370,10 +372,15 @@ test('approval activates participant role and ticket eligibility atomically', as
     async (callback: (tx: unknown) => unknown) =>
       callback({
         registration: {
-          update: async (args: { data: unknown }) => {
+          updateMany: async (args: { data: unknown }) => {
             reviewUpdate = args.data
-            return { ...pending, status: 'approved' }
+            return { count: 1 }
           },
+          findUniqueOrThrow: async () => ({
+            ...pending,
+            status: 'approved',
+            ticketTier: null,
+          }),
           count: async () => 1,
         },
         stand: { updateMany: async () => ({ count: 0 }) },
@@ -403,6 +410,106 @@ test('approval activates participant role and ticket eligibility atomically', as
   assert.equal(ticket.ticketCode, pending.ticketCode)
 })
 
+test('repeated approval creates no duplicate notification or email work', async () => {
+  const alreadyApproved = {
+    id: 'registration-approved',
+    eventId: event.id,
+    userId: user.id,
+    registrationType: 'participant',
+    status: 'approved',
+    ticketCode: 'EVENT-A-002',
+    approvedEmailSentAt: new Date(),
+    companyName: user.company,
+    jobRole: user.role,
+    checkedIn: false,
+    checkedInAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    event,
+    user,
+    ticketTier: null,
+  } as const
+  let transactionCalled = false
+
+  mockMethod(prisma.registration, 'findFirst', async () => alreadyApproved)
+  mockMethod(prisma, '$transaction', async () => {
+    transactionCalled = true
+    throw new Error('duplicate approval must not start transactional work')
+  })
+
+  const result = await companyService.reviewApplication(
+    company,
+    alreadyApproved.id,
+    { status: 'approved' },
+  )
+
+  assert.equal(result.status, 'approved')
+  assert.equal(transactionCalled, false)
+})
+
+test('repeated approval retries an email that has no successful delivery receipt', async () => {
+  const approvedWithoutEmail = {
+    id: 'registration-approved-without-email',
+    eventId: event.id,
+    userId: user.id,
+    registrationType: 'participant',
+    status: 'approved',
+    paymentStatus: 'not_required',
+    paidAmount: 0,
+    ticketCode: 'EVENT-A-003',
+    qrToken: 'R'.repeat(43),
+    email: 'event-address@example.com',
+    approvedEmailSentAt: null,
+    companyName: user.company,
+    jobRole: user.role,
+    checkedIn: false,
+    checkedInAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    event: {
+      ...event,
+      date: '2026-10-01',
+      startTime: '10:00',
+      venue: 'Baku Convention Center',
+      location: 'Baku',
+    },
+    user,
+    ticketTier: null,
+  } as const
+  let emailRequest: RequestInit | undefined
+  let transactionCalled = false
+  const originalResend = { ...env.resend }
+  env.resend.apiKey = 're_test_key'
+  env.resend.fromEmail = 'TEMAS Tickets <tickets@updates.example.com>'
+  env.resend.replyToEmail = 'support@example.com'
+  restores.push(() => Object.assign(env.resend, originalResend))
+
+  mockMethod(prisma.registration, 'findFirst', async () => approvedWithoutEmail)
+  mockMethod(prisma, '$transaction', async () => {
+    transactionCalled = true
+    throw new Error('email retry must not repeat approval transaction work')
+  })
+  mockMethod(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    emailRequest = init
+    return new Response(JSON.stringify({ id: 'resend-retry-a' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  mockMethod(prisma.registration, 'updateMany', async () => ({ count: 1 }))
+
+  const result = await companyService.reviewApplication(
+    company,
+    approvedWithoutEmail.id,
+    { status: 'approved' },
+  )
+
+  assert.equal(result.status, 'approved')
+  assert.equal(transactionCalled, false)
+  const emailPayload = JSON.parse(String(emailRequest?.body)) as { to: string }
+  assert.equal(emailPayload.to, approvedWithoutEmail.email)
+})
+
 test('rejection deactivates ticket and removes same-event stand assignment', async () => {
   const approved = {
     id: 'registration-a',
@@ -430,7 +537,12 @@ test('rejection deactivates ticket and removes same-event stand assignment', asy
     async (callback: (tx: unknown) => unknown) =>
       callback({
         registration: {
-          update: async () => ({ ...approved, status: 'declined' }),
+          updateMany: async () => ({ count: 1 }),
+          findUniqueOrThrow: async () => ({
+            ...approved,
+            status: 'declined',
+            ticketTier: null,
+          }),
           count: async () => 0,
         },
         stand: {

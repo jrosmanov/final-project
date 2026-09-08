@@ -20,5 +20,5 @@ export interface MyEventRegistration {
   ticketPrice?: number
   paymentStatus?: 'not_required' | 'paid'
   checkedIn?: boolean
-  email?: string
+  email: string
 }

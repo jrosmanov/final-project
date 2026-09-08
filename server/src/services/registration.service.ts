@@ -6,6 +6,8 @@ import { badRequest, conflict, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 import { eventTicketCode, registrationQrToken } from '../utils/id.util'
 import { eventInclude, resolveAccessibleStandEvent } from './catalog.service'
+import { mapAuthenticatedUser } from './authenticated-user.service'
+import * as ticketEmailService from './ticket-email.service'
 import type {
   CreateRegistrationInput,
   ProfileUpdateInput,
@@ -27,7 +29,7 @@ export async function getProfile(userId: string) {
     where: { id: userId },
     include: userInclude,
   })
-  return toPublicUser(user)
+  return mapAuthenticatedUser(user)
 }
 
 export async function updateProfile(userId: string, input: ProfileUpdateInput) {
@@ -36,7 +38,7 @@ export async function updateProfile(userId: string, input: ProfileUpdateInput) {
     data: input,
     include: userInclude,
   })
-  return toPublicUser(user)
+  return mapAuthenticatedUser(user)
 }
 
 export async function listMyRegistrations(userId: string) {
@@ -179,10 +181,29 @@ export async function createRegistration(
         },
       })
 
+      if (created.status === 'approved') {
+        await tx.notification.create({
+          data: {
+            userId,
+            kind: 'event',
+            title: 'Biletiniz təsdiqləndi',
+            message: `${event.title} üçün ${ticketTier.name} biletiniz təsdiqləndi. Yekun bilet e-poçtunuza göndərilir.`,
+            eventName: event.title,
+          },
+        })
+      }
+
       return created
     },
     { isolationLevel: 'Serializable' },
   )
+
+  // Email is intentionally outside the transaction: delivery failures must
+  // never roll back a successfully purchased/created ticket.
+  await ticketEmailService.sendTicketCreatedEmail(registration)
+  if (registration.status === 'approved') {
+    await ticketEmailService.sendTicketApprovedEmail(registration)
+  }
 
   return toMyRegistration(registration)
 }

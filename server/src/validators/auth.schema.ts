@@ -7,6 +7,12 @@ export const registerSchema = z.object({
     .string()
     .trim()
     .regex(/^[a-zA-Z0-9._]{3,24}$/, 'İstifadəçi adı 3-24 simvol olmalıdır.'),
+  email: z
+    .string()
+    .trim()
+    .max(191)
+    .email('Düzgün email ünvanı daxil edin.')
+    .toLowerCase(),
   password: z
     .string()
     .min(8)
