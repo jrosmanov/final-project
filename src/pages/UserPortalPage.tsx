@@ -6,7 +6,14 @@ import {
   UserCircle,
 } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { MyStandPanel } from '@/components/portal/MyStandPanel'
 import { MeetingsPanel } from '@/components/portal/MeetingsPanel'
 import { MyEventsPanel } from '@/components/portal/MyEventsPanel'
@@ -200,9 +207,32 @@ function ParticipantOnly({ children }: { children: ReactNode }) {
 function ProfileSettingsPanel() {
   const { account, refresh } = useAuth()
   const user = account?.type === 'user' ? account : null
+  const userId = user?.id
+  const [profileEmail, setProfileEmail] = useState('')
   const [saved, setSaved] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    setProfileEmail('')
+    if (!userId) return
+
+    const controller = new AbortController()
+    void meApi
+      .profile(controller.signal)
+      .then((profile) => {
+        if (!controller.signal.aborted) {
+          setProfileEmail(profile.email)
+        }
+      })
+      .catch((caught) => {
+        if ((caught as Error)?.name !== 'AbortError') {
+          setProfileEmail('')
+        }
+      })
+
+    return () => controller.abort()
+  }, [userId])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -288,7 +318,7 @@ function ProfileSettingsPanel() {
             </span>
             <input
               type="email"
-              value={user ? `${user.username.replace(/^@/, '')}@temas.az` : ''}
+              value={profileEmail}
               className="portal-input"
               readOnly
             />

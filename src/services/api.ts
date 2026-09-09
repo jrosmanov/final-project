@@ -259,8 +259,13 @@ export type AccountType = 'user' | 'company' | 'supporter' | 'super-admin'
 
 export interface UserAccount extends PublicUserProfile {
   type: 'user'
+  email: string
   portalRole: 'guest' | 'participant'
   personalStand?: PersonalStandProfile
+}
+
+export interface AuthenticatedUserProfile extends PublicUserProfile {
+  email: string
 }
 
 export interface CompanyAccount {
@@ -299,6 +304,7 @@ interface AuthResponse {
 export interface RegisterPayload {
   nameSurname: string
   username: string
+  email: string
   password: string
   age: string | number
   role: string
@@ -441,7 +447,7 @@ export interface PaymentStatusInfo {
 
 export const meApi = {
   profile: (signal?: AbortSignal) =>
-    request<PublicUserProfile>('/me/profile', { signal }),
+    request<AuthenticatedUserProfile>('/me/profile', { signal }),
   updateProfile: (
     payload: Partial<{
       name: string
@@ -456,7 +462,10 @@ export const meApi = {
       facebook: string
     }>,
   ) =>
-    request<PublicUserProfile>('/me/profile', { method: 'PUT', body: payload }),
+    request<AuthenticatedUserProfile>('/me/profile', {
+      method: 'PUT',
+      body: payload,
+    }),
   registrations: (signal?: AbortSignal) =>
     request<MyEventRegistration[]>('/me/registrations', { signal }),
   myEvents: async (signal?: AbortSignal) => {

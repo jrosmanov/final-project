@@ -4,6 +4,7 @@ import { professionalRoles } from '@/data/professionalRoles'
 export interface RegisterValues extends Record<string, string> {
   nameSurname: string
   username: string
+  email: string
   password: string
   age: string
   linkedin: string
@@ -20,6 +21,7 @@ export interface LoginValues extends Record<string, string> {
 }
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,24}$/
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function isValidUrl(value: string, requiredHost?: string) {
   try {
@@ -43,6 +45,11 @@ export function validateRegister(values: RegisterValues) {
   }
   if (!USERNAME_PATTERN.test(values.username)) {
     errors.username = '3-24 simvol, yalnız hərf, rəqəm, nöqtə və alt xətt.'
+  }
+  if (!values.email.trim()) {
+    errors.email = 'Email ünvanınızı daxil edin.'
+  } else if (!EMAIL_PATTERN.test(values.email.trim())) {
+    errors.email = 'Düzgün email ünvanı daxil edin.'
   }
   if (
     values.password.length < 8 ||

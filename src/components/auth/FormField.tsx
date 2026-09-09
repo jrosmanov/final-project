@@ -9,7 +9,7 @@ interface FormFieldProps {
   onBlur?: () => void
   icon: ReactNode
   error?: string
-  type?: 'text' | 'password' | 'number' | 'url'
+  type?: 'text' | 'email' | 'password' | 'number' | 'url'
   placeholder?: string
   autoComplete?: string
   required?: boolean

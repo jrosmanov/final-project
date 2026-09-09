@@ -136,21 +136,21 @@ function TicketTierBadge({ tier }: { tier?: TicketTier }) {
 }
 
 function HolderStatus({ holder }: { holder: TicketHolder }) {
-  const sent = holder.deliveryStatus === 'sent'
+  const issued = Boolean(holder.ticketId.trim() && holder.issuedAt)
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[9px] font-bold ${
-        sent
+        issued
           ? 'bg-[#26a269]/10 text-[#178050]'
           : 'bg-[#f4a62a]/12 text-[#a96600]'
       }`}
     >
-      {sent ? (
+      {issued ? (
         <CheckCircle size={13} weight="fill" />
       ) : (
         <EnvelopeSimple size={13} />
       )}
-      {sent ? 'Göndərildi' : 'Gözləmədə'}
+      {issued ? 'Bilet yazıldı' : 'Gözləmədə'}
     </span>
   )
 }

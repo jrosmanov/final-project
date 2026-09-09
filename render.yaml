@@ -7,7 +7,7 @@ services:
     runtime: node
     plan: free
     rootDir: server
-    buildCommand: npm install --include=dev && npm run build && npx prisma db push --accept-data-loss && npm run seed:prod
+    buildCommand: npm install --include=dev && npm run build && npm run db:migrate
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -38,6 +38,14 @@ services:
         sync: false
       - key: SUPER_ADMIN_NAME
         value: Super Admin
+      # Create these in the Render dashboard. The From address must use the
+      # exact domain (or subdomain) verified in Resend.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: RESEND_REPLY_TO_EMAIL
+        value: novruzzadetunar44@gmail.com
 
   # ---------------------------------------------------------------------------
   # Frontend (Vite static build)

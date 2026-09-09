@@ -3,6 +3,7 @@ import {
   At,
   CalendarBlank,
   CaretDown,
+  EnvelopeSimple,
   FacebookLogo,
   GithubLogo,
   InstagramLogo,
@@ -26,6 +27,7 @@ import { type RegisterValues, validateRegister } from '@/utils/authValidation'
 const INITIAL_VALUES: RegisterValues = {
   nameSurname: '',
   username: '',
+  email: '',
   password: '',
   age: '',
   linkedin: '',
@@ -68,6 +70,7 @@ export function RegisterPage() {
       const account = await register({
         nameSurname: values.nameSurname.trim(),
         username: values.username.trim(),
+        email: values.email.trim(),
         password: values.password,
         age: values.age,
         role: values.role,
@@ -158,6 +161,20 @@ export function RegisterPage() {
             required
           />
         </div>
+
+        <FormField
+          label="Email"
+          name="email"
+          value={values.email}
+          onChange={(value) => update('email', value)}
+          onBlur={() => validateField('email')}
+          icon={<EnvelopeSimple size={20} />}
+          error={errors.email}
+          type="email"
+          placeholder="example@gmail.com"
+          autoComplete="email"
+          required
+        />
 
         <FormField
           label="LinkedIn profili"

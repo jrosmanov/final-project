@@ -28,5 +28,5 @@ export interface MyEventRegistration {
   paymentOrderId?: string | null
   paymentUrl?: string | null
   checkedIn?: boolean
-  email?: string
+  email: string
 }
