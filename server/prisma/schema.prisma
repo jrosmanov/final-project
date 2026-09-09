@@ -40,6 +40,7 @@ model User {
   github       String     @default("")
   instagram    String     @default("")
   facebook     String     @default("")
+  email        String?    @db.VarChar(191)
   portalRole   PortalRole @default(guest)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -249,6 +250,10 @@ model Registration {
   paymentUrl            String? @db.VarChar(1024)
   providerTransactionId String? @db.VarChar(255)
   paidAt                DateTime?
+  createdEmailSentAt    DateTime?
+  approvedEmailSentAt   DateTime?
+  createdEmailId        String?  @db.VarChar(191)
+  approvedEmailId       String?  @db.VarChar(191)
 
   ticketCode       String             @unique
   qrToken          String             @unique @db.VarChar(64)

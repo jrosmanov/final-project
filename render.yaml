@@ -7,12 +7,14 @@ services:
     runtime: node
     plan: free
     rootDir: server
-    buildCommand: npm install --include=dev && npm run build && npm run db:migrate
+    buildCommand: npm ci && npm run build && npm run db:migrate
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: 20
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
@@ -38,6 +40,8 @@ services:
         sync: false
       - key: SUPER_ADMIN_NAME
         value: Super Admin
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
       # Create these in the Render dashboard. The From address must use the
       # exact domain (or subdomain) verified in Resend.
       - key: RESEND_API_KEY

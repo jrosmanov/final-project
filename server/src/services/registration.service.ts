@@ -5,6 +5,7 @@ import { toPublicUser } from '../dto/user.dto'
 import { badRequest, conflict, HttpError, notFound } from '../lib/http-error'
 import { prisma } from '../lib/prisma'
 import { eventTicketCode, registrationQrToken } from '../utils/id.util'
+import { mapAuthenticatedUser } from './authenticated-user.service'
 import { eventInclude, resolveAccessibleStandEvent } from './catalog.service'
 import {
   PaymentServiceError,
@@ -36,7 +37,7 @@ export async function getProfile(userId: string) {
     where: { id: userId },
     include: userInclude,
   })
-  return toPublicUser(user)
+  return mapAuthenticatedUser(user)
 }
 
 export async function updateProfile(userId: string, input: ProfileUpdateInput) {
@@ -45,7 +46,7 @@ export async function updateProfile(userId: string, input: ProfileUpdateInput) {
     data: input,
     include: userInclude,
   })
-  return toPublicUser(user)
+  return mapAuthenticatedUser(user)
 }
 
 export async function listMyRegistrations(userId: string) {
