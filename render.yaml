@@ -61,10 +61,7 @@ services:
     staticPublishPath: ./dist
     envVars:
       - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: temas-api
-          property: host
+        value: https://final-project-1-z2og.onrender.com
     routes:
       # Single page app: every unknown path falls back to index.html
       - type: rewrite
