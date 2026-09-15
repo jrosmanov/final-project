@@ -1,5 +1,6 @@
 import type { FormErrors } from '@/hooks/useAuthForm'
 import { professionalRoles } from '@/data/professionalRoles'
+import { FULL_NAME_MAX_LENGTH } from '@/utils/constants'
 
 export interface RegisterValues extends Record<string, string> {
   nameSurname: string
@@ -40,7 +41,9 @@ export function validateRegister(values: RegisterValues) {
   const errors: FormErrors<RegisterValues> = {}
   const fullNameParts = values.nameSurname.trim().split(/\s+/)
 
-  if (fullNameParts.length < 2) {
+  if (values.nameSurname.length > FULL_NAME_MAX_LENGTH) {
+    errors.nameSurname = 'Ad və soyad ən çox 40 simvol ola bilər.'
+  } else if (fullNameParts.length < 2) {
     errors.nameSurname = 'Ad və soyadınızı birlikdə daxil edin.'
   }
   if (!USERNAME_PATTERN.test(values.username)) {

@@ -15,6 +15,7 @@ interface FormFieldProps {
   required?: boolean
   min?: number
   max?: number
+  maxLength?: number
 }
 
 export function FormField({
@@ -31,6 +32,7 @@ export function FormField({
   required = false,
   min,
   max,
+  maxLength,
 }: FormFieldProps) {
   const generatedId = useId()
   const inputId = `${name}-${generatedId}`
@@ -76,6 +78,7 @@ export function FormField({
           required={required}
           min={min}
           max={max}
+          maxLength={maxLength}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
           className="auth-field-control min-w-0 flex-1 border-0 bg-transparent py-3 pr-4 text-sm outline-none"

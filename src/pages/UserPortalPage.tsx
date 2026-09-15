@@ -29,6 +29,7 @@ import { usePortal } from '@/hooks/usePortal'
 import { useAuth } from '@/hooks/useAuth'
 import { ApiError, meApi } from '@/services/api'
 import { professionalRoles } from '@/data/professionalRoles'
+import { FULL_NAME_MAX_LENGTH } from '@/utils/constants'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 const EventsPage = lazy(() =>
@@ -237,7 +238,6 @@ function ProfileSettingsPanel() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!user) return
-    setPending(true)
     setSaved(false)
     setError('')
     const data = new FormData(event.currentTarget)
@@ -245,6 +245,11 @@ function ProfileSettingsPanel() {
       const field = data.get(name)
       return typeof field === 'string' ? field.trim() : ''
     }
+    if (value('name').length > FULL_NAME_MAX_LENGTH) {
+      setError('Ad və soyad ən çox 40 simvol ola bilər.')
+      return
+    }
+    setPending(true)
     try {
       await meApi.updateProfile({
         name: value('name'),
@@ -308,6 +313,7 @@ function ProfileSettingsPanel() {
             <input
               name="name"
               defaultValue={user?.name}
+              maxLength={FULL_NAME_MAX_LENGTH}
               className="portal-input"
               required
             />
