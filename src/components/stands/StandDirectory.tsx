@@ -225,8 +225,8 @@ export function StandDirectory({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 lg:grid-cols-[minmax(260px,0.72fr)_minmax(0,1.4fr)]">
-        <label className="border-line/45 bg-surface flex min-h-12 items-center gap-3 rounded-xl border px-4 shadow-[0_12px_34px_rgba(122,58,208,0.06)]">
+      <div className="mt-5 grid min-w-0 gap-3 lg:grid-cols-[minmax(260px,0.72fr)_minmax(0,1.4fr)]">
+        <label className="border-line/45 bg-surface flex min-h-12 min-w-0 items-center gap-3 rounded-xl border px-4 shadow-[0_12px_34px_rgba(122,58,208,0.06)]">
           <MagnifyingGlass className="text-accent" size={20} />
           <span className="sr-only">Stend axtar</span>
           <input
@@ -238,8 +238,33 @@ export function StandDirectory({
           />
         </label>
 
+        <label className="relative block min-w-0 sm:hidden">
+          <span className="sr-only">Kateqoriya seçin</span>
+          <select
+            value={category}
+            onChange={(event) => {
+              const nextCategory = event.target.value as typeof category
+              startTransition(() => setCategory(nextCategory))
+            }}
+            aria-busy={isFiltering}
+            className="min-h-12 w-full min-w-0 appearance-none rounded-xl border border-[#52d2e3]/50 bg-[#041780] py-3 pr-11 pl-4 text-sm font-semibold text-white [color-scheme:dark] outline-none focus:border-[#52d2e3] focus:ring-2 focus:ring-[#52d2e3]/25"
+          >
+            {(['Hamısı', ...standCategories] as const).map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+          <CaretDown
+            className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-[#52d2e3]"
+            size={16}
+            weight="bold"
+            aria-hidden="true"
+          />
+        </label>
+
         <div
-          className="portal-nav-scroll flex items-center gap-2 overflow-x-auto pb-1"
+          className="portal-nav-scroll hidden min-w-0 items-center gap-2 overflow-x-auto pb-1 sm:flex"
           aria-busy={isFiltering}
         >
           {(['Hamısı', ...standCategories] as const).map((item) => (

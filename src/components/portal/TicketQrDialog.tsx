@@ -68,6 +68,12 @@ export function TicketQrDialog({
 
     setExportState('rendering')
 
+    // html2canvas measures font baselines with a 1px image. Tailwind's
+    // block image reset shifts that measurement and the exported text.
+    const fontMetricsStyle = document.createElement('style')
+    fontMetricsStyle.textContent =
+      'img[width="1"][height="1"] { display: inline-block !important; }'
+
     try {
       await waitForTicketAssets(ticketRef.current)
 
@@ -75,6 +81,7 @@ export function TicketQrDialog({
         import('html2canvas'),
         import('jspdf'),
       ])
+      document.head.appendChild(fontMetricsStyle)
       const canvas = await html2canvas(ticketRef.current, {
         backgroundColor: '#FFFFFF',
         logging: false,
@@ -123,6 +130,8 @@ export function TicketQrDialog({
     } catch (error) {
       console.error('Ticket PDF export failed', error)
       setExportState('error')
+    } finally {
+      fontMetricsStyle.remove()
     }
   }
 
@@ -183,11 +192,11 @@ export function TicketQrDialog({
                           </p>
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-2">
-                          <span className="rounded-xl border border-[rgba(179,102,240,0.5)] bg-[#059FD2] px-3 py-2 text-xs font-extrabold text-[#041780]">
+                          <span className="inline-flex items-center justify-center rounded-full border border-[#52D2E3] bg-[#52D2E3] px-2.5 py-1 text-[11px] leading-none font-bold whitespace-nowrap text-[#041780]">
                             {formatEventPrice(event)}
                           </span>
                           <span
-                            className={`rounded-full border px-3 py-1 text-[10px] font-extrabold tracking-[0.08em] uppercase ${
+                            className={`inline-flex items-center justify-center rounded-full border px-2.5 py-1 text-[11px] leading-none font-bold whitespace-nowrap ${
                               isParticipant
                                 ? 'border-[#B366F0] bg-[rgba(179,102,240,0.22)] text-white'
                                 : 'border-[#059FD2] bg-[rgba(5,159,210,0.2)] text-[#BDEFFF]'
