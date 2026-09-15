@@ -48,7 +48,7 @@ const plans = [
       'Ayrılmış uğur meneceri',
       'Fərdi hesabatlar',
     ],
-    cta: 'Görüş təyin edin',
+    cta: 'Enterprise seçin',
     featured: false,
     className: 'xl:col-span-4 xl:mt-5',
   },

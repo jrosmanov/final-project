@@ -23,6 +23,7 @@ import { useAuthForm } from '@/hooks/useAuthForm'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { ApiError } from '@/services/api'
 import { type RegisterValues, validateRegister } from '@/utils/authValidation'
+import { FULL_NAME_MAX_LENGTH } from '@/utils/constants'
 
 const INITIAL_VALUES: RegisterValues = {
   nameSurname: '',
@@ -116,6 +117,7 @@ export function RegisterPage() {
             error={errors.nameSurname}
             placeholder="Aylin Məmmədli"
             autoComplete="name"
+            maxLength={FULL_NAME_MAX_LENGTH}
             required
           />
           <FormField

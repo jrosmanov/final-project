@@ -14,9 +14,9 @@ export function Hero() {
         <Reveal className="max-w-3xl">
           <h1 className="font-display text-ink max-w-[13ch] text-5xl leading-[1.02] font-semibold tracking-[-0.05em] sm:text-6xl lg:max-w-none lg:text-[4.35rem] xl:text-[4.8rem]">
             Tədbiri qurun.{' '}
-            <span className="text-gradient-blue lg:block">
+            <p className="text-gradient-blue lg:block py-4">
               Əlaqəni başladın.
-            </span>
+            </p>
           </h1>
           <p className="text-muted mt-7 max-w-[58ch] text-base leading-8 sm:text-lg">
             Qeydiyyatdan QR girişinə, tanışlıq sorğularından analitikaya qədər
