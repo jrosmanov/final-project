@@ -116,11 +116,11 @@ function EventDetail({
                 />
                 <div className="from-deep/88 via-deep/22 absolute inset-0 bg-gradient-to-t to-transparent" />
                 <div className="absolute right-0 bottom-0 left-0 p-5 text-white sm:p-8 lg:p-10">
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <span className="border-cyan/45 bg-deep/55 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-xl">
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span className="border-cyan/45 bg-deep/55 inline-flex items-center rounded-full border px-3 py-1 text-[11px] leading-none font-semibold whitespace-nowrap backdrop-blur-xl">
                       {statusLabels[event.status]}
                     </span>
-                    <span className="text-deep rounded-full bg-white px-3 py-1.5 text-[11px] font-bold">
+                    <span className="text-deep inline-flex items-center rounded-full border border-transparent bg-white px-3 py-1 text-[11px] leading-none font-bold whitespace-nowrap">
                       {event.pricing === 'free'
                         ? 'Ödənişsiz'
                         : `₼${event.price}`}
