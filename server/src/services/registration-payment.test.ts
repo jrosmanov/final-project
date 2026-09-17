@@ -181,6 +181,8 @@ test('free registration never calls FastAPI and stays not_required', async () =>
   assert.equal(createdData?.paidAmount, 0)
   assert.equal(result.paymentStatus, 'not_required')
   assert.equal(result.paymentUrl, null)
+  // A genuine free ticket still resolves to 0 and stays bookable.
+  assert.equal(result.ticketPrice, 0)
   assert.match(result.ticketCode, /\S/)
   assert.match(result.qrToken, /^[A-Za-z0-9_-]{43}$/)
 })
@@ -235,6 +237,139 @@ test('paid registration calls FastAPI once with authoritative data and persists 
   assert.equal(result.paymentStatus, 'pending')
   assert.equal(result.paymentOrderId, 'order-abc')
   assert.equal(result.paymentUrl, 'https://epoint.example/checkout/order-abc')
+  // The API exposes the authoritative catalogue price, not the payment
+  // snapshot (which is still 0 until FastAPI confirms the payment).
+  assert.equal(result.ticketPrice, tier.price)
+  assert.equal(result.paidAmount, 0)
+})
+
+test('VIP tier price 129 reaches FastAPI and is exposed as ticketPrice', async () => {
+  const vipTier = { ...tier, id: 'tier-vip', name: 'VIP', price: 129 }
+  mockMethod(
+    prisma,
+    '$transaction',
+    async (callback: (t: unknown) => unknown) =>
+      callback({
+        user: { findUniqueOrThrow: async () => user },
+        event: { findFirst: async () => event },
+        registration: {
+          findUnique: async () => null,
+          findMany: async () => [],
+          create: async ({ data }: { data: Record<string, unknown> }) => ({
+            ...data,
+            id: 'registration-vip',
+            user,
+            event,
+            ticketTier: vipTier,
+            checkedIn: false,
+            checkedInAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }),
+        },
+        ticketTier: { findFirst: async () => vipTier },
+        ticketHolder: { count: async () => 0, create: async () => ({}) },
+        notification: { create: async () => ({ id: 'notif-vip' }) },
+      }),
+  )
+  let paymentInput: { unit_price?: number } | undefined
+  mockMethod(
+    paymentServiceClient,
+    'createPayment',
+    async (input: { unit_price?: number }) => {
+      paymentInput = input
+      return {
+        order_id: 'order-vip',
+        payment_id: 'pay-vip',
+        payment_url: 'https://epoint.example/checkout/order-vip',
+      }
+    },
+  )
+  mockMethod(prisma.registration, 'update', async () => ({}))
+
+  const result = await registrationService.createRegistration(user.id, {
+    ...registrationInput(),
+    ticketTypeId: vipTier.id,
+  })
+
+  assert.equal(paymentInput?.unit_price, 129)
+  assert.equal(result.ticketPrice, 129)
+  assert.equal(result.ticketTypeName, 'VIP')
+  assert.equal(result.paidAmount, 0)
+  assert.equal(result.paymentStatus, 'pending')
+})
+
+test('unknown ticket type rejects without creating a registration or payment', async () => {
+  let registrationCreated = false
+  let paymentCalls = 0
+  mockMethod(
+    prisma,
+    '$transaction',
+    async (callback: (t: unknown) => unknown) =>
+      callback({
+        user: { findUniqueOrThrow: async () => user },
+        event: { findFirst: async () => event },
+        registration: {
+          findUnique: async () => null,
+          findMany: async () => [],
+          create: async () => {
+            registrationCreated = true
+            return {}
+          },
+        },
+        ticketTier: { findFirst: async () => null },
+      }),
+  )
+  mockMethod(paymentServiceClient, 'createPayment', async () => {
+    paymentCalls += 1
+    throw new Error('payment must not be created')
+  })
+
+  await assert.rejects(
+    registrationService.createRegistration(user.id, {
+      ...registrationInput(),
+      ticketTypeId: 'does-not-exist',
+    }),
+    (error: { status?: number }) => error.status === 400,
+  )
+  assert.equal(registrationCreated, false)
+  assert.equal(paymentCalls, 0)
+})
+
+test('invalid tier price rejects instead of silently creating a free paid order', async () => {
+  const brokenTier = { ...tier, price: Number.NaN }
+  let registrationCreated = false
+  let paymentCalls = 0
+  mockMethod(
+    prisma,
+    '$transaction',
+    async (callback: (t: unknown) => unknown) =>
+      callback({
+        user: { findUniqueOrThrow: async () => user },
+        event: { findFirst: async () => event },
+        registration: {
+          findUnique: async () => null,
+          findMany: async () => [],
+          create: async () => {
+            registrationCreated = true
+            return {}
+          },
+        },
+        ticketTier: { findFirst: async () => brokenTier },
+        ticketHolder: { count: async () => 0 },
+      }),
+  )
+  mockMethod(paymentServiceClient, 'createPayment', async () => {
+    paymentCalls += 1
+    throw new Error('payment must not be created')
+  })
+
+  await assert.rejects(
+    registrationService.createRegistration(user.id, registrationInput()),
+    (error: { status?: number }) => error.status === 500,
+  )
+  assert.equal(registrationCreated, false)
+  assert.equal(paymentCalls, 0)
 })
 
 test('idempotent replay of an existing FastAPI order is treated as the registration order', async () => {

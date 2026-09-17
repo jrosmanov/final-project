@@ -100,6 +100,14 @@ const PAYMENT_SERVICE_UNAVAILABLE_MESSAGE =
   'Ödəniş xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin.'
 
 /**
+ * Server-side error when the authoritative ticket price cannot be resolved.
+ * A missing/corrupt price must fail the request, never silently become a free
+ * ticket.
+ */
+const PRICE_RESOLUTION_FAILED_MESSAGE =
+  'Bilet qiyməti müəyyən edilə bilmədi. Zəhmət olmasa yenidən cəhd edin.'
+
+/**
  * Creates a registration and, for paid tiers, a real FastAPI/Epoint payment
  * order.
  *
@@ -172,6 +180,14 @@ export async function createRegistration(
         throw badRequest('Bilet növü bu tədbirə aid deyil və ya aktiv deyil.')
       }
 
+      // Authoritative price from the database tier; never from the client.
+      // A missing or corrupt price must reject the registration instead of
+      // silently turning a paid ticket into a free one.
+      const ticketPrice = ticketTier.price
+      if (!Number.isFinite(ticketPrice) || ticketPrice < 0) {
+        throw new HttpError(500, PRICE_RESOLUTION_FAILED_MESSAGE)
+      }
+
       const blockedTicketCodes = (
         await tx.registration.findMany({
           where: {
@@ -194,8 +210,7 @@ export async function createRegistration(
         throw badRequest('Bu bilet növü üzrə yerlər dolub.')
       }
 
-      // Authoritative price from the database tier; never from the client.
-      const isPaid = ticketTier.price > 0
+      const isPaid = ticketPrice > 0
 
       const ticketCode = eventTicketCode(event.title, user.name)
       const qrToken = registrationQrToken()
@@ -246,6 +261,7 @@ export async function createRegistration(
 
       return {
         created,
+        ticketTier,
         notificationId: notification.id,
         isPaid,
         reusedPendingPayment: false as const,
@@ -258,9 +274,27 @@ export async function createRegistration(
     return toMyRegistration(transactionResult.created)
   }
 
-  const { created: registration, notificationId, isPaid } = transactionResult
+  const {
+    created: registration,
+    ticketTier,
+    notificationId,
+    isPaid,
+  } = transactionResult
 
   if (isPaid) {
+    // Defence in depth: a paid registration must never reach the payment
+    // service with a non-positive amount. If the tier relation is missing or
+    // its price resolved to 0, fail and roll back instead of creating a free
+    // order for a paid ticket.
+    if (!ticketTier || !(ticketTier.price > 0)) {
+      await removePendingRegistration(
+        registration.id,
+        registration.eventId,
+        registration.ticketCode,
+        notificationId,
+      )
+      throw new HttpError(500, PRICE_RESOLUTION_FAILED_MESSAGE)
+    }
     try {
       const payment = await paymentServiceClient.createPayment(
         {
@@ -268,8 +302,8 @@ export async function createRegistration(
           external_ticket_id: registration.ticketTierId!,
           // Catalog snapshots are Express-side; FastAPI never resolves them.
           event_name: registration.event?.title ?? '',
-          ticket_name: registration.ticketTier?.name ?? '',
-          unit_price: registration.ticketTier?.price ?? 0,
+          ticket_name: ticketTier.name,
+          unit_price: ticketTier.price,
           currency: PAYMENT_CURRENCY,
           quantity: PAYMENT_QUANTITY,
           customer_name: registration.user?.name ?? '',

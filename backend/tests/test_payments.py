@@ -77,6 +77,25 @@ def test_client_cannot_override_amount(make_api_client, db):
     assert str(payment.amount) == "50.00"
 
 
+def test_rejects_zero_price_catalogue_ticket(make_api_client, db):
+    """A paid order must never be created for a zero catalogue price.
+
+    Regression guard for the price-fallback bug: a missing/zero price must
+    fail the request instead of silently creating a free Epoint order.
+    """
+    client = make_api_client("success")
+    ticket = seed_ticket(db, price="0.00")
+
+    response = post_payment(client, ticket.id, 1)
+
+    assert response.status_code == 400
+    assert db.query(Order).count() == 0
+    assert db.query(Payment).count() == 0
+    assert client.epoint_transport.payloads == [], (
+        "Epoint must not be called for a zero-amount order"
+    )
+
+
 # --- Quantity validation --------------------------------------------------
 
 

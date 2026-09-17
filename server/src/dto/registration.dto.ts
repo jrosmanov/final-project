@@ -68,7 +68,13 @@ export function toMyRegistration(registration: RegistrationWithRelations) {
     ticketHolderName: registration.user?.name ?? '',
     ticketTypeId: registration.ticketTierId,
     ticketTypeName: registration.ticketTier?.name ?? '',
-    ticketPrice: registration.paidAmount,
+    // Authoritative catalogue price from the tier. This is the amount the
+    // server resolves for the payment and is never taken from the client. For
+    // historical rows whose tier was removed, fall back to the recorded paid
+    // amount rather than fabricating a free price.
+    ticketPrice: registration.ticketTier?.price ?? registration.paidAmount,
+    // Payment snapshot, only populated once FastAPI confirms the payment.
+    paidAmount: registration.paidAmount,
     paymentStatus: registration.paymentStatus,
     paymentOrderId: registration.paymentOrderId ?? null,
     paymentUrl: registration.paymentUrl ?? null,

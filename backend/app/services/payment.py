@@ -46,6 +46,14 @@ class InvalidQuantityError(PaymentServiceError):
     pass
 
 
+class InvalidAmountError(PaymentServiceError):
+    """The resolved order amount is not a positive payable amount.
+
+    Raised instead of ever sending a zero/negative amount to Epoint, which
+    would let a paid order be created for free.
+    """
+
+
 class CallbackError(PaymentServiceError):
     """Base class for callback processing errors."""
 
@@ -131,6 +139,12 @@ class PaymentService:
             order_kwargs, amount, ticket_name = self._catalogue_sources(request)
         else:
             order_kwargs, amount, ticket_name = self._express_sources(request)
+
+        # Safety net: a real Epoint order must never be created for a
+        # non-positive amount. This protects both flows even if a caller or a
+        # catalogue row resolves the price incorrectly to 0.
+        if not amount.is_finite() or amount <= 0:
+            raise InvalidAmountError("order amount must be positive")
 
         order = Order(
             status=OrderStatus.PENDING,

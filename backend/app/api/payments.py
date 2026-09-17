@@ -25,6 +25,7 @@ from app.services.epoint_client import (
 from app.services.payment import (
     AmountMismatchError,
     CallbackValidationError,
+    InvalidAmountError,
     InvalidQuantityError,
     OrderNotFoundError,
     PaymentNotFoundError,
@@ -65,6 +66,10 @@ async def create_payment(
             request=payload, idempotency_key=x_idempotency_key
         )
     except InvalidQuantityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except InvalidAmountError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc

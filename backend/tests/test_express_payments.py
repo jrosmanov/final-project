@@ -189,6 +189,20 @@ def test_negative_unit_price_rejected(make_api_client, db):
     assert db.query(Payment).count() == 0
 
 
+def test_zero_unit_price_rejected(make_api_client, db):
+    """A paid Express tier cannot create a zero-amount Epoint order."""
+    client = make_api_client("success")
+
+    response = post_express(client, {"unit_price": "0.00"})
+
+    assert response.status_code == 422
+    assert db.query(Order).count() == 0
+    assert db.query(Payment).count() == 0
+    assert client.epoint_transport.payloads == [], (
+        "Epoint must not be called for a zero-amount order"
+    )
+
+
 # --- Service authentication -------------------------------------------------
 
 
